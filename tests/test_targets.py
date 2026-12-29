@@ -1,0 +1,194 @@
+import asyncio
+import json
+from dataclasses import replace
+
+import pytest
+from textual.widgets import Button, Input, Select
+
+from firmware_workbench.app import Workbench
+from firmware_workbench.commands import Settings
+from firmware_workbench.native import NativeProject
+from firmware_workbench.profiles import Profiles
+
+
+@pytest.fixture
+def board(tmp_path):
+    (tmp_path / "boards").mkdir()
+    (tmp_path / "boards/controller.json").write_text(
+        json.dumps(
+            {
+                "build": {"mcu": "atmega328p", "f_cpu": "16000000L"},
+                "upload": {"protocol": "usbasp", "maximum_size": 32256, "maximum_ram_size": 2048},
+            }
+        )
+    )
+    (tmp_path / "platformio.ini").write_text(
+        "[env]\nplatform = atmelavr@5\nboard = controller\n"
+        "[env:one]\n[env:two]\nupload_protocol = arduino\nupload_port = COM1\n"
+        "[env:host]\nplatform = native\n"
+    )
+    return Settings(driver="pio", project=str(tmp_path), environment="one")
+
+
+def test_target_resolves_inheritance_board_and_overrides(board):
+    project = NativeProject.read(board.project)
+    assert hasattr(project, "target")
+    first = project.target("one")
+    assert first.board == "controller" and first.architecture == "AVR"
+    assert first.mcu == "atmega328p" and first.frequency == "16 MHz"
+    assert first.protocol == "usbasp" and first.flash == 32256 and first.ram == 2048
+    assert project.target("two").protocol == "arduino"
+    assert project.target("two").port == "COM1"
+
+
+def test_profile_per_target_and_environment(board, tmp_path):
+    path = tmp_path / "profiles.json"
+    lab = replace(board, port="COM7", debug_port="COM8", verbose=True)
+    other = replace(board, environment="two", port="COM9")
+    Profiles.initial().save(path, "Two", other).save(path, "Lab", lab)
+    before = path.read_bytes()
+    app = Workbench(path, project=tmp_path, environment="two")
+    assert app.initial == other
+    assert Workbench(path, project=tmp_path, environment="host").initial == replace(
+        board, environment="host"
+    )
+
+    async def scenario():
+        app = Workbench(path)
+        async with app.run_test(size=(130, 35)) as pilot:
+            assert "atmega328p" in app.screen._compositor.render_strips()[0].text
+            assert "usbasp" in app.screen._compositor.render_strips()[0].text
+            await pilot.press("f3")
+            app.query_one("#port", Input).value = "COM11"
+            await pilot.pause()
+            env = app.query_one("#environment", Select)
+            env.value = "two"
+            await pilot.pause()
+            assert app.form.read() == other
+            env.value = "host"
+            await pilot.pause()
+            assert app.form.read() == replace(board, environment="host")
+            await pilot.press("f3", "down", "down", "down", "down")
+            assert app.command == "build-upload"
+            assert app.query_one("#execute", Button).disabled
+            await pilot.press("f5")
+            assert not app.job and not app.has_output
+            await pilot.press("f3")
+            env.value = "one"
+            await pilot.pause()
+            assert app.form.read() == replace(lab, port="COM11")
+            assert app.dirty()
+
+    asyncio.run(scenario())
+    assert path.read_bytes() == before
+
+
+def test_artifact_browser_and_local_history(board, tmp_path):
+    import shutil
+    import sys
+
+    folder = tmp_path / ".pio/build/one"
+    folder.mkdir(parents=True)
+    shutil.copyfile(sys.executable, folder / "firmware.elf")
+    for name in ["firmware.hex", "other.bin", "firmware.map", "notes.txt"]:
+        (folder / name).write_text("abcd")
+    (folder / "escape.bin").symlink_to(tmp_path / "platformio.ini")
+    path = tmp_path / "profiles.json"
+    Profiles.initial().save(path, "Bench", replace(board, dry_run=True))
+
+    async def scenario():
+        app = Workbench(path)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.press("f9")
+            text = "\n".join(line.text for line in app.screen._compositor.render_strips())
+            assert "SHA-256" in text and "Flash" in text and "RAM" in text
+            assert "other.bin" in text and "firmware.map" in text and "firmware.hex" in text
+            assert "escape.bin" not in text and "notes.txt" not in text
+            await pilot.press("end")
+            assert "other.bin" in str(app.screen.query_one("#file-detail").content)
+            await pilot.press("escape", "down", "down", "down", "f5")
+            await app.workers.wait_for_complete()
+            await pilot.press("f10")
+            text = "\n".join(line.text for line in app.screen._compositor.render_strips())
+            assert "History" in text and "build" in text and "dry run" in text and "one" in text
+        assert "build" in (tmp_path / "history.jsonl").read_text()
+
+    asyncio.run(scenario())
+
+
+def test_espressif_board_defaults_and_inheritance(tmp_path):
+    (tmp_path / "platformio.ini").write_text(
+        "[base]\nplatform=espressif32@6.10.0\nboard=dev\nboard_build.mcu=esp32s3\n"
+        "[env:usb]\nextends=base\n[env:ota]\nextends=base\nupload_protocol=espota\n"
+    )
+    project = NativeProject.read(str(tmp_path))
+    assert project.target("usb").protocol == "esptool"
+    assert project.target("ota").protocol == "espota"
+
+
+def test_inactive_draft_warns_before_quitting(board, tmp_path):
+    path = tmp_path / "profiles.json"
+    Profiles.initial().save(path, "Two", replace(board, environment="two")).save(path, "One", board)
+
+    async def scenario():
+        app = Workbench(path)
+        async with app.run_test() as pilot:
+            await pilot.press("f3")
+            app.query_one("#port", Input).value = "COM5"
+            await pilot.pause()
+            app.query_one("#environment", Select).value = "two"
+            await pilot.pause()
+            assert not app.form.read().port
+            assert app.dirty()
+            await pilot.press("ctrl+q")
+            assert "Quit without saving" in app.screen.heading
+
+    asyncio.run(scenario())
+
+
+def test_prefer_platformio_partition_report_over_elf_estimate(board, tmp_path):
+    folder = tmp_path / ".pio/build/one"
+    folder.mkdir(parents=True)
+    image = folder / "firmware.elf"
+    image.write_bytes(b"ELF")
+    exe = tmp_path / ".venv/bin/pio"
+    exe.parent.mkdir(parents=True)
+    exe.write_text(
+        "#!/bin/sh\necho 'RAM: [= ] 5% (used 21 bytes from 420 bytes)'\necho 'Flash: [== ] 10% (used 2341 bytes from 23410 bytes)'\n"
+    )
+    exe.chmod(0o755)
+    config = tmp_path / "profiles.json"
+    Profiles.initial().save(config, "Test", board)
+
+    async def scenario():
+        app = Workbench(config)
+        async with app.run_test(size=(135, 34)) as pilot:
+            await pilot.press("down", "down", "down", "f5")
+            await app.workers.wait_for_complete()
+        reopened = Workbench(config)
+        async with reopened.run_test(size=(135, 34)) as pilot:
+            await pilot.press("f9")
+            text = "\n".join(line.text for line in reopened.screen._compositor.render_strips())
+            assert "2,341 B / 23,410 B" in text and "21 B / 420 B" in text
+            await pilot.press("escape")
+            image.write_bytes(b"different file")
+            await pilot.press("f9")
+            assert "2,341 B" not in "\n".join(
+                line.text for line in reopened.screen._compositor.render_strips()
+            )
+
+    asyncio.run(scenario())
+
+
+def test_header_identifies_clock_protocol_and_port(board, tmp_path):
+    path = tmp_path / "profile.json"
+    Profiles.initial().save(path, "Bench", replace(board, port="usb"))
+
+    async def scenario():
+        app = Workbench(path)
+        async with app.run_test(size=(125, 30)) as pilot:
+            await pilot.pause()
+            header = app.screen._compositor.render_strips()[0].text
+            assert "16 MHz" in header and "usbasp · usb" in header
+
+    asyncio.run(scenario())

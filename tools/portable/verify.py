@@ -13,14 +13,14 @@ from pathlib import Path
 def unpack(asset: Path, folder: Path, version: str) -> Path:
     if sys.platform == "darwin":
         subprocess.run(["ditto", "-x", "-k", asset, folder], check=True)
-        app = folder / "Firmware Build Flash Monitor.app"
+        app = folder / "Firmware Workbench.app"
         subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
         contents = app / "Contents"
         info = plistlib.loads((contents / "Info.plist").read_bytes())
         assert info["CFBundleShortVersionString"] == version.split("rc")[0]
         assert (contents / "Resources" / info["CFBundleIconFile"]).is_file()
         assert os.access(contents / "MacOS" / info["CFBundleExecutable"], os.X_OK)
-        return contents / "MacOS/firmware-build-flash-monitor"
+        return contents / "MacOS/firmware-workbench"
 
     binary = folder / asset.name
     shutil.copyfile(asset, binary)
@@ -55,9 +55,9 @@ def verify(asset: Path, folder: Path) -> None:
             raise RuntimeError(f"{args} exited {result.returncode}\n{result.stderr}")
         return result.stdout
 
-    assert run("--version").strip() == f"firmware-build-flash-monitor {version}"
+    assert run("--version").strip() == f"firmware-workbench {version}"
     help_text = run("--help")
-    assert all(flag in help_text for flag in ("--project", "--utool", "--licenses", "--self-test"))
+    assert all(flag in help_text for flag in ("--project", "--script", "--licenses", "--self-test"))
     run(status=2)  # Redirected input and output must never start a terminal.
     notices = run("--licenses")
     assert all(name in notices for name in ("Apache License", "Python 3.13", "textual", "pyserial"))

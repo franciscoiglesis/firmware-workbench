@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 from textual.widgets import Button, Input, Static
 
-from firmware_build_flash_monitor.app import Workbench
-from firmware_build_flash_monitor.commands import Settings
-from firmware_build_flash_monitor.profiles import Profiles
+from firmware_workbench.app import Workbench
+from firmware_workbench.commands import Settings
+from firmware_workbench.profiles import Profiles
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ def watch(event, args):
     if event == 'pathlib.Path.glob':
         raise AssertionError(f'Unexpected directory scan: {args}')
 sys.addaudithook(watch)
-from firmware_build_flash_monitor.profiles import Profiles
+from firmware_workbench.profiles import Profiles
 assert not Profiles.initial().items["Default"].script
 """,
         ],
@@ -67,7 +67,7 @@ def test_empty_start_and_script_selection(workspace):
             await pilot.press("f3")
             assert app.query_one("#project_path", Input).value == ""
             assert app.query_one("#debug_port", Input).value == ""
-            app.query_one("#driver").value = "utool"
+            app.query_one("#driver").value = "script"
             await pilot.pause()
             assert app.query_one("#script", Input).value == ""
             assert str(app.query_one("#project", Static).content) == "No project selected"
@@ -85,7 +85,7 @@ def test_local_script_does_not_select_itself(workspace):
     assert initial.driver == "pio"
     assert not initial.script and not initial.project and not initial.debug_port
     explicit = Workbench(workspace, script=script)
-    assert explicit.initial.driver == "utool" and explicit.initial.script == str(script)
+    assert explicit.initial.driver == "script" and explicit.initial.script == str(script)
     assert not workspace.exists()
 
 
@@ -170,7 +170,7 @@ def test_explicit_selection_takes_precedence(workspace):
     Profiles.initial().save(workspace, "Bench", saved)
     assert Workbench(workspace, project=project).initial == saved
     assert Workbench(workspace, project=project, environment="release").initial == replace(
-        saved, environment="release"
+        Settings(driver="pio", project=str(project)), environment="release"
     )
     assert Workbench(workspace, script=script).initial == Settings(script=str(script))
     assert Profiles.read(workspace).items["Bench"] == saved
@@ -185,7 +185,7 @@ def test_saved_profile_is_the_fallback(workspace, ini):
     assert Workbench(workspace).initial == saved
 
 
-@pytest.mark.parametrize("driver", ["pio", "utool"])
+@pytest.mark.parametrize("driver", ["pio", "script"])
 def test_launch_in_another_project_is_clean(workspace, driver):
     saved = Settings(
         driver=driver,
@@ -225,7 +225,7 @@ def test_same_project_restores_its_profile_by_resolved_path(workspace, monkeypat
     assert Workbench(workspace).initial == saved
     assert Workbench(workspace, project=Path(".")).initial == saved
     assert Workbench(workspace, project=ini, environment="one").initial == replace(
-        saved, environment="one"
+        Settings(driver="pio", project=str(ini.parent)), environment="one"
     )
 
 
@@ -252,3 +252,40 @@ def test_saved_relative_path_does_not_follow_the_launch_directory(workspace, mon
     )
     (other / "platformio.ini").unlink()
     assert Workbench(workspace).initial == replace(saved, project=str(workspace.parent))
+
+
+def test_old_config_is_read_but_never_modified_by_migration(workspace, monkeypatch):
+    base = workspace.parent / "config"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(base))
+    old = base / "firmware-build-flash-monitor/profiles.json"
+    profile = Settings(driver="pio", project=str(workspace.parent / "board"), port="COM7")
+    Profiles.initial().save(old, "Desk", profile)
+    before = old.read_bytes()
+    app = Workbench()
+    assert app.initial == profile
+    assert app.path == base / "firmware-workbench/profiles.json"
+    assert not app.path.exists()
+    app.profiles.save(app.path, "Two", replace(profile, port="COM8"))
+    assert Workbench().initial.port == "COM8"
+    assert old.read_bytes() == before
+
+
+def test_script_compatibility_is_an_optional_adapter(workspace):
+    script = workspace.parent / "my-build.py"
+    script.touch()
+    workspace.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "active": "RC4",
+                "profiles": {"RC4": {"driver": "utool", "script": str(script), "port": "COM7"}},
+            }
+        )
+    )
+    app = Workbench(workspace)
+    assert Settings().driver == "pio"
+    assert app.initial.driver == "script"
+    assert app.initial.plan("build-upload").args == ("build-upload", "--port=COM7")
+    assert app.initial.catalog["help"].title == "CLI help"
+    assert "utool" not in app.initial.catalog["help"].description
+    assert json.loads(workspace.read_text())["profiles"]["RC4"]["driver"] == "utool"

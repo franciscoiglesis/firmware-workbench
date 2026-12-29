@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Firmware Build · Flash · Monitor
+Name=Firmware Workbench
 Comment=Build firmware, upload images and capture serial output
-Exec=firmware-build-flash-monitor
-Icon=firmware-build-flash-monitor
+Exec=firmware-workbench
+Icon=firmware-workbench
 Terminal=true
 Categories=Development;Electronics;

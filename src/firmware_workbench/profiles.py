@@ -12,7 +12,7 @@ from .native import NativeProject
 
 def default_path() -> Path:
     base = os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(base) / "firmware-build-flash-monitor" / "profiles.json"
+    return Path(base) / "firmware-workbench" / "profiles.json"
 
 
 def check_name(name: str) -> None:
@@ -56,10 +56,22 @@ class Profiles:
     def current_name(self) -> str:
         return "" if self.session else self.active
 
-    def select(self, target: Settings) -> "Profiles":
-        """Reuse preferences only when the active profile identifies the same target."""
-        session = None if same_target(self.items[self.active], target) else target
-        return replace(self, session=session)
+    def select(self, target: Settings, *, exact: bool = False) -> "Profiles":
+        """Prefer the active profile. Ambiguous inactive profiles require a manual choice."""
+        current = self.items[self.active]
+        if same_target(current, target) and (
+            not exact or current.environment == target.environment
+        ):
+            return replace(self, session=None)
+        if exact and target.environment:
+            matches = [
+                name
+                for name, saved in self.items.items()
+                if saved.environment == target.environment and same_target(saved, target)
+            ]
+            if len(matches) == 1:
+                return replace(self, active=matches[0], session=None)
+        return replace(self, session=target)
 
     @classmethod
     def initial(cls, *, detect_project: bool = True) -> "Profiles":
@@ -79,6 +91,8 @@ class Profiles:
             items = {}
             for name, values in raw["profiles"].items():
                 check_name(name)
+                if values.get("driver") == "utool":
+                    values["driver"] = "script"
                 profile = Settings(**values)
                 profile.validate()
                 items[name] = profile

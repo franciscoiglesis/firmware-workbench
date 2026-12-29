@@ -1,13 +1,13 @@
 # Local release preparation
 
-Keep the version in `pyproject.toml` in Python distribution format. Use `1.0.0rc4` for Git tag `v1.0.0-rc.4`. Build in a clean checkout and use a fresh output directory for each candidate. Keep release files and private configuration out of Git.
+Keep the version in `pyproject.toml` in Python distribution format. Use `1.0.0rc5` for Git tag `v1.0.0-rc.5`. Build in a clean checkout and use a fresh output directory for each candidate. Keep release files and private configuration out of Git.
 
 ## Python and offline packages
 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.0.0-rc.4
+out=dist/v1.0.0-rc.5
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -15,7 +15,7 @@ python tools/verify_bundle.py --dist "$out"
 (cd "$out" && sha256sum --check --strict SHA256SUMS)
 ```
 
-For an offline build, supply the runtime wheels with `--wheelhouse /path/to/wheels` when invoking `tools/bundle.py`. Test the wheel and source archive in separate clean environments. Run `firmware-build-flash-monitor --version` and `firmware-build-flash-monitor --self-test` from outside the checkout. Confirm that the wheel includes the stylesheet and Apache license and that the source package includes the tests, build scripts, notices and documentation.
+For an offline build, supply the runtime wheels with `--wheelhouse /path/to/wheels` when invoking `tools/bundle.py`. Test the wheel and source archive in separate clean environments. Run `firmware-workbench --version` and `firmware-workbench --self-test` from outside the checkout. Confirm that the wheel includes the stylesheet and Apache license and that the source package includes the tests, build scripts, notices and documentation.
 
 ## Portable applications
 
@@ -25,9 +25,9 @@ Use a separate environment on each target architecture. This example uses uv wit
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_build_flash_monitor-1.0.0rc4-py3-none-any.whl" \
+  --with "$out/firmware_workbench-1.0.0rc5-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-build-flash-monitor-1.0.0rc4-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-workbench-1.0.0rc5-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
@@ -47,7 +47,7 @@ pacman -Qip "$out"/*.pkg.tar.zst
 pacman -Qlp "$out"/*.pkg.tar.zst
 ```
 
-Extract the package in a temporary directory with `bsdtar -xf` and run its `usr/bin/firmware-build-flash-monitor --self-test`. Use `pacman -R firmware-build-flash-monitor` with administrator privileges to remove an installed copy.
+Extract the package in a temporary directory with `bsdtar -xf` and run its `usr/bin/firmware-workbench --self-test`. Use `pacman -R firmware-workbench` with administrator privileges to remove an installed copy.
 
 ## Final checks
 
@@ -62,3 +62,19 @@ Launch with a new profile file from an empty folder or one with an invalid `plat
 Save a profile with test ports for one project. Launch from another valid project and check the header, preview and empty port fields. Confirm that F4 asks before replacing the first profile. Cancel and quit. Launch again from the first project to verify that its settings return. Repeat from an empty directory to check the profile fallback. Verify that an explicit target overrides the working directory.
 
 Review the diff, commit the tested source and annotate the candidate locally. Keep the stable version, tag and GitHub publication separate until the candidate has been accepted. For a stable build, update the version, classifier, examples and changelog, then rebuild and repeat the checks. Never relabel candidate binaries as stable.
+
+## RC5 validation matrix
+
+With PlatformIO Core 6.2.0 the following environments compiled locally using F5. The F9 reports were checked against the output for each build.
+
+| Platform | Board | Protocol | Test |
+| --- | --- | --- | --- |
+| atmelavr 5.3.0 | uno | usbasp | ATmega328P minimal build |
+| atmelavr 5.3.0 | megaatmega2560 | wiring | ATmega2560 minimal build |
+| atmelmegaavr | ATtiny3217 | jtag2updi | ATtiny3217 minimal build |
+| ststm32 20.1.0 | bluepill_f103c8 | stlink | STM32F103C8T6 bare-metal build |
+| espressif32 6.10.0 | esp32dev | esptool | Arduino build |
+
+Recreate each environment with the platform, board and upload_protocol above. The ESP32 example uses framework = arduino with empty setup and loop functions. The other examples use a main function with an infinite loop. For the bare-metal ARM example also provide the C runtime exit hook. No application is uploaded. Compare RAM and Flash in F9 with the toolchain report and check the resulting event in F10.
+
+AVRDUDE 8.3 dryrun covered simulated AVR signatures, Flash verification, backup and restoration, EEPROM editing and fuse guards. Serial tests use Linux pseudo-terminals. ESP32, ST-Link and pymcuprog device interactions use controlled test doubles. These checks do not qualify physical hardware. Test the relevant adapter and exact board independently before a production rollout.

@@ -8,10 +8,12 @@ from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Checkbox, Input, Label, Select, Static
 
-from .commands import COMMANDS, LEVELS, RATES, SERIAL_RATES, Settings
+from .adapters.platformio import COMMANDS
+from .commands import Settings
 from .dialogs import PortPicker, ProjectPicker
 from .native import NativeProject
-from .project import serial_ports
+from .operations import LEVELS, RATES, SERIAL_RATES
+from .ports import serial_ports
 
 
 def choices(key: str, values: tuple[str, ...], default: str = "") -> Select:
@@ -25,10 +27,10 @@ class Target(Vertical):
     def compose(self) -> ComposeResult:
         yield Static("Project type", classes="heading")
         yield Select(
-            [("utool.py", "utool"), ("PlatformIO", "pio")],
+            [("PlatformIO", "pio"), ("External script", "script")],
             id="driver",
             allow_blank=False,
-            value="utool",
+            value="pio",
             compact=True,
         )
         with Vertical(id="native-target"):
@@ -91,12 +93,12 @@ class Options(VerticalScroll):
     def compose(self) -> ComposeResult:
         yield Static(id="heading", classes="heading")
         yield Static(id="description", classes="muted", markup=False)
-        yield Static("Trusted utool.py", classes="section settings-only legacy")
+        yield Static("Trusted Python script", classes="section settings-only legacy")
         yield Input(
             id="script",
             compact=True,
             classes="settings-only legacy",
-            placeholder="Path to utool.py",
+            placeholder="Path to script",
         )
         yield Static("Programmer", classes="section settings-only")
         with Horizontal(id="row-port", classes="field"):
@@ -127,6 +129,7 @@ class Options(VerticalScroll):
         with Horizontal(id="row-output", classes="field"):
             yield Label("Capture file")
             yield Input(id="output", placeholder="New file only", compact=True)
+        yield Checkbox("Hex display", id="hex_view", compact=True)
         yield Checkbox("Quiet · file only", id="quiet", compact=True)
         yield Static("Command options", id="options-title", classes="section settings-only")
         with Horizontal(id="flags", classes="field"):
@@ -161,6 +164,7 @@ class Options(VerticalScroll):
                     )
                 else:
                     row.display = key in keys
+        self.query_one("#hex_view").display = native and (editing or command == "monitor")
         for flag in ("quiet", "verbose"):
             self.query_one("#" + flag).display = editing or flag in keys
         self.scroll_home(animate=False)

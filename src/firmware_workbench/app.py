@@ -1,5 +1,6 @@
-"""Textual application for inspecting, configuring and running utool."""
+"""Firmware Workbench terminal interface."""
 
+import asyncio
 from dataclasses import replace
 from pathlib import Path
 from time import monotonic
@@ -13,12 +14,18 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Footer, Input, Log, OptionList, Select, Static
 from textual.widgets.option_list import Option
 
-from .commands import Invocation, Settings
-from .dialogs import Confirm, Guide, ProfileName
+from .adapters.script import Project
+from .artifacts import Artifacts, build_report, usage
+from .commands import Settings
+from .device_ui import DevicePanel
+from .devices import Device
+from .dialogs import Confirm, Guide, ProfileName, Transmit
 from .form import Options, Target
+from .history import History, history, record, reports
 from .native import NativeProject
+from .operations import Invocation
+from .preflight import Upload
 from .profiles import Profiles, default_path
-from .project import Project
 from .runner import Job
 
 
@@ -30,7 +37,7 @@ class CommandMenu(OptionList):
 
 
 class Workbench(App):
-    TITLE = "Firmware Build · Flash · Monitor"
+    TITLE = "Firmware Workbench"
     CSS_PATH = "styles.tcss"
     ENABLE_COMMAND_PALETTE = False
     BINDINGS = [
@@ -41,6 +48,10 @@ class Workbench(App):
         ("f5", "execute", "Run"),
         ("f6", "stop", "Stop"),
         ("f7", "console", "Log"),
+        ("f8", "device", "Device"),
+        ("f9", "artifacts", "Files"),
+        ("f10", "history", "History"),
+        Binding("ctrl+t", "transmit", "Send", show=False),
         Binding("escape", "commands", show=False),
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
@@ -54,22 +65,31 @@ class Workbench(App):
     ):
         super().__init__()
         self.path = config or default_path()
+        self.history_path = self.path.with_name(
+            "history.jsonl" if self.path.name != "history.jsonl" else "activity.jsonl"
+        )
+        self.reports = reports(self.history_path)
         self.load_error = ""
         detect_project = script is None and project is None
         try:
-            self.profiles = Profiles.read(self.path, detect_project=detect_project)
+            source = self.path
+            if config is None and not source.exists():
+                source = source.parents[1] / "firmware-build-flash-monitor" / "profiles.json"
+            self.profiles = Profiles.read(source, detect_project=detect_project)
         except (OSError, ValueError) as error:
-            self.load_error = f"Cannot read {self.path} · {error}"
+            self.load_error = f"Cannot read {source} · {error}"
             self.profiles = Profiles.initial(detect_project=detect_project)
         if script is not None:
             target = Settings(script=str(script.expanduser().absolute()))
             self.profiles = self.profiles.select(target)
         elif project is not None:
-            target = Settings(driver="pio", project=str(project.expanduser().absolute()))
-            self.profiles = self.profiles.select(target)
+            target = Settings(
+                driver="pio", project=str(project.expanduser().absolute()), environment=environment
+            )
+            self.profiles = self.profiles.select(target, exact=bool(environment))
         self.initial = self.profiles.current
-        if project is not None and environment:
-            self.initial = replace(self.initial, environment=environment)
+        self.drafts = {}
+        self.last = self.initial
         self.catalog = self.initial.catalog
         self.command = "status"
         self.editing = False
@@ -80,7 +100,7 @@ class Workbench(App):
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="brand"):
-            yield Static("━●━  Firmware Build · Flash · Monitor", id="logo")
+            yield Static("━●━  Firmware Workbench", id="logo")
             yield Static(id="board", markup=False)
             yield Static(id="profile", markup=False)
         with Horizontal(id="workspace"):
@@ -168,6 +188,8 @@ class Workbench(App):
         if self.profiles.session:
             # The form may have selected a default environment for --project.
             self.profiles = replace(self.profiles, session=self.form.read())
+        self.last = self.form.read()
+        self.initial = self.last
         self.update_catalog()
         self.ready = True
         self.show_view()
@@ -207,11 +229,37 @@ class Workbench(App):
     @on(Checkbox.Changed)
     def changed(self):
         if self.ready:
-            if self.form.read().catalog is not self.catalog:
+            current = self.form.read()
+            if self.editing and self.key(current) != self.key(self.last):
+                self.switch_target(current)
+            self.last = self.form.read()
+            if self.last.catalog is not self.catalog:
                 self.update_catalog()
                 self.show_view()
             else:
                 self.refresh_inputs()
+
+    @staticmethod
+    def key(settings):
+        return (
+            settings.driver,
+            settings.target,
+            settings.environment if settings.driver == "pio" else "",
+        )
+
+    def switch_target(self, current):
+        if self.last.target and self.last != self.profiles.current:
+            self.drafts[self.key(self.last)] = self.last
+        target = Settings(
+            driver=current.driver,
+            project=current.project,
+            environment=current.environment,
+            script=current.script,
+        )
+        self.profiles = self.profiles.select(target, exact=True)
+        chosen = self.drafts.pop(self.key(target), self.profiles.current)
+        self.form.load(chosen)
+        self.query_one("#saved", Select).value = self.profiles.active
 
     def status(self, message: str, error: bool = False):
         line = self.query_one("#status", Static)
@@ -222,7 +270,11 @@ class Workbench(App):
         return self.form.read().plan(self.command, self.query_one("#topic", Select).value)
 
     def dirty(self) -> bool:
-        return self.form.read() != self.profiles.current
+        return bool(
+            self.drafts
+            or self.form.read() != self.profiles.current
+            or (self.profiles.session and self.key(self.initial) != self.key(self.profiles.current))
+        )
 
     def show_project(self, settings: Settings):
         native = settings.driver == "pio"
@@ -240,9 +292,32 @@ class Workbench(App):
             project = NativeProject.read(settings.project)
             project.check(settings.environment)
             location = project.root
-            details = project.environments[settings.environment]
+            target = project.target(settings.environment)
+            details = target.summary(settings.port) or project.environments[settings.environment]
+            self.query_one("#board", Static).update(
+                " · ".join(
+                    filter(
+                        None,
+                        (
+                            location.name,
+                            settings.environment,
+                            target.mcu or target.board,
+                            target.frequency,
+                            target.protocol,
+                            settings.port or target.port,
+                        ),
+                    )
+                )
+            )
+            reason = target.blocked(self.command)
+            if reason and not self.editing:
+                self.query_one("#execute", Button).disabled = True
+                raise ValueError(reason)
             self.query_one("#inherit", Static).update(details + "\n" + project.executable())
             self.query_one("#artifacts", Static).update(project.artifacts(settings.environment))
+            self.query_one("#note", Static).update(
+                usage(project.files(settings.environment), target, self.reports) + " · F9 Files"
+            )
             hint = f"{location.name} / {settings.environment}\n{details}"
         else:
             project = Project.read(settings.script)
@@ -270,11 +345,11 @@ class Workbench(App):
 
     def refresh_header(self, settings: Settings):
         name = self.profiles.current_name or "Session"
-        marker = " *" if settings != self.profiles.current else ""
+        marker = " *" if self.dirty() else ""
         self.query_one("#profile", Static).update(f"◇ {name}{marker}")
         self.set_class(bool(settings.target), "has-target")
         native = settings.driver == "pio"
-        title = f"PIO · {settings.environment or 'Select target'}" if native else "utool.py"
+        title = f"PIO · {settings.environment or 'Select target'}" if native else "External script"
         if settings.target:
             try:
                 path = settings.target_path()
@@ -316,8 +391,8 @@ class Workbench(App):
             self.show_project(settings)
             if self.editing:
                 settings.validate()
-                if settings.driver == "utool" and not Path(settings.script).expanduser().is_file():
-                    raise ValueError("Check the path to utool.py.")
+                if settings.driver == "script" and not Path(settings.script).expanduser().is_file():
+                    raise ValueError("Check the script path.")
                 self.status("Live edits · F4 saves a profile · Project INI stays unchanged")
                 return
             plan = self.plan()
@@ -330,13 +405,45 @@ class Workbench(App):
             elif plan.warning:
                 self.status(plan.warning, True)
             else:
-                self.status("↑ ↓ Choose command  ·  Tab Edit  ·  F5 Run  ·  F1 Help")
+                self.status("↑ ↓ Commands  ·  Tab Edit  ·  F8 Device  ·  F9 Files  ·  F10 History")
         except (OSError, ValueError, RuntimeError) as error:
             self.query_one("#preview", Static).update(str(error))
             self.query_one("#preview").add_class("error")
             self.status(
                 str(error) if self.editing else "Tab Edit  ·  F3 Settings  ·  F1 Help", self.editing
             )
+
+    def action_device(self):
+        if self.job:
+            self.status("Stop the current job before opening a programmer.", True)
+            return
+        try:
+            device = Device(self.form.read(), self.path.parent / "backups")
+            self.push_screen(DevicePanel(device))
+        except (ValueError, OSError, RuntimeError) as error:
+            self.status(str(error), True)
+
+    def action_artifacts(self):
+        settings = self.form.read()
+        try:
+            if settings.driver != "pio":
+                raise ValueError("Choose a PlatformIO environment to browse build files.")
+            project = NativeProject.read(settings.project)
+            self.push_screen(
+                Artifacts(
+                    project.files(settings.environment),
+                    project.target(settings.environment),
+                    self.reports,
+                )
+            )
+        except (OSError, ValueError, RuntimeError) as error:
+            self.status(str(error), True)
+
+    def action_history(self):
+        try:
+            self.push_screen(History(history(self.history_path)))
+        except (OSError, ValueError) as error:
+            self.status(str(error), True)
 
     def action_guide(self):
         self.push_screen(Guide())
@@ -347,6 +454,9 @@ class Workbench(App):
         self.menu.focus()
 
     def action_settings(self):
+        if self.job:
+            self.status("Stop the running command before switching targets.", True)
+            return
         if self.editing:
             self.action_commands()
         else:
@@ -399,7 +509,10 @@ class Workbench(App):
         selector = self.query_one("#saved", Select)
         selector.set_options(self.profile_options())
         selector.value = name
-        self.form.load(self.profiles.current)
+        self.last = self.profiles.current
+        self.drafts.pop(self.key(self.last), None)
+        self.form.load(self.last)
+        self.last = self.form.read()
         self.refresh_inputs()
         self.notify(name, title="Active profile", markup=False)
 
@@ -409,6 +522,7 @@ class Workbench(App):
         def apply(ok: bool):
             if not ok:
                 return
+            self.drafts.clear()
             if defaults:
                 current = self.form.read()
                 self.form.load(
@@ -446,10 +560,13 @@ class Workbench(App):
                 self.change_profile(event.button.id == "defaults")
 
     def action_execute(self):
-        if self.job or self.editing or self.expanded:
+        if self.job or self.editing or self.expanded or self.query_one("#execute", Button).disabled:
             return
         try:
             plan = self.plan()
+            upload = None
+            if plan.cwd and plan.command in ("upload", "build-upload") and not plan.simulate:
+                upload = Upload.inspect(self.form.read(), plan.command)
         except (ValueError, OSError, RuntimeError) as error:
             self.status(str(error), True)
             return
@@ -457,6 +574,8 @@ class Workbench(App):
             target = str(plan.script)
             if plan.cwd:
                 target = f"Project · {plan.cwd.name}\n{plan.cwd}"
+                if upload:
+                    target += "\n" + upload.summary
                 if plan.command in ("upload", "build-upload") and not self.form.read().port:
                     target += "\nUpload port · project setting or automatic detection"
             detail = f"{plan.warning}\n\n{target}\n$ {plan.preview}"
@@ -464,12 +583,12 @@ class Workbench(App):
                 detail += "\n\n" + Project.read(str(plan.script)).fuses
             self.push_screen(
                 Confirm(self.catalog[plan.command].title, detail, "Proceed"),
-                lambda ok: self.start(plan) if ok else None,
+                lambda ok: self.start(plan, upload) if ok else None,
             )
         else:
             self.start(plan)
 
-    def start(self, plan: Invocation):
+    def start(self, plan: Invocation, upload=None):
         if self.job:
             return
         self.job = Job(plan)
@@ -483,14 +602,17 @@ class Workbench(App):
         if not plan.simulate:
             self.console_log.write("$ " + plan.preview + "\n\n")
         self.show_view()
-        self.run_job(self.job)
+        self.run_job(self.job, self.form.read(), upload)
 
     @work
-    async def run_job(self, job: Job):
+    async def run_job(self, job: Job, settings: Settings, upload=None):
         started = monotonic()
         code = None
         try:
-            code = await job.execute(self.write_output)
+            if upload:
+                self.write_output(await asyncio.to_thread(upload.verify) + "\n")
+            if not job.stopping:
+                code = await job.execute(self.write_output)
         except (OSError, ValueError) as error:
             self.write_output(f"\nCould not run command · {error}\n")
         finally:
@@ -511,11 +633,52 @@ class Workbench(App):
         label.update(f"{state} · {monotonic() - started:.1f}s")
         label.set_class(code != 0 and not job.stopping, "error")
         self.refresh_inputs()
+        if job.plan.command not in ("monitor", "help", "status", "ports"):
+            try:
+                report = None
+                if (
+                    job.plan.cwd
+                    and code == 0
+                    and not settings.dry_run
+                    and job.plan.command in ("build", "build-upload", "report")
+                ):
+                    files = NativeProject.read(str(job.plan.cwd)).files(settings.environment)
+                    report = build_report(files, self.console_log.lines)
+                    if report:
+                        self.reports[report[0]] = report[1]
+                        self.refresh_inputs()
+                record(
+                    self.history_path,
+                    settings.target,
+                    settings.environment,
+                    job.plan.command,
+                    state,
+                    monotonic() - started,
+                    settings.dry_run,
+                    report,
+                )
+            except (ValueError, OSError) as error:
+                self.status(f"History unavailable · {error}", True)
         if job.plan.command in ("help", "status", "ports"):
             self.console_log.scroll_home(animate=False)
 
     def write_output(self, text: str):
         self.console_log.write(text, scroll_end=self.console_log.is_vertical_scroll_end)
+
+    def action_transmit(self):
+        job = self.job
+        if not job or job.plan.native_command != "monitor" or job.plan.simulate:
+            self.status("Start the PlatformIO serial monitor before sending data.", True)
+            return
+
+        async def send(data):
+            if data and self.job is job:
+                try:
+                    await job.send(data)
+                except (OSError, RuntimeError) as error:
+                    self.status(f"Cannot send · {error}", True)
+
+        self.push_screen(Transmit(), send)
 
     def action_stop(self):
         job = self.job
@@ -545,7 +708,9 @@ class Workbench(App):
             self.status("Press Ctrl+Q to quit.")
 
     def action_quit(self):
-        if isinstance(self.screen, ModalScreen):
+        if isinstance(self.screen, DevicePanel):
+            self.screen.action_close()
+        elif isinstance(self.screen, ModalScreen):
             self.screen.dismiss()
         elif self.job:
             self.status("Stop the running command with F6 before quitting.", True)

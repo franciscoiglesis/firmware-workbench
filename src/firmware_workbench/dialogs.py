@@ -7,7 +7,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, DirectoryTree, Input, OptionList, Static
+from textual.widgets import Button, DirectoryTree, Input, OptionList, Select, Static
 
 from .profiles import check_name
 
@@ -106,14 +106,15 @@ Use ↑ / ↓ in Commands, then Tab to edit options. F5 runs the preview. Select
 [b]Keyboard[/b]
 F2  Focus commands     F3  Open or close settings
 F4  Save profile      F5  Run      F6  Stop
-F7  Expand or restore the console
+F7  Expand the log   F8  Device tools
+F9  Build files      F10 Activity history
 Tab / Shift+Tab  Move between controls
 Enter / Space  Activate a button or choice
 Esc  Close a dialog or return to commands
 Ctrl+Q  Quit
 
 [b]Project at startup[/b]
-Check the project in the header. The console uses --project or --utool first, then a valid platformio.ini in the current folder, then the last profile. A matching profile restores its settings. A different project opens a clean session.
+Check the project in the header. The console uses --project or --script first, then a valid platformio.ini in the current folder, then the last profile. A matching profile restores its settings. A different project opens a clean session.
 
 [b]Settings and profiles[/b]
 Settings apply immediately. An asterisk indicates unsaved changes. Press F4 to update a profile or save a copy under a new name. Load remembers the selected profile. Defaults resets options and keeps the project. Open only trusted projects. Profiles are stored separately from the project.
@@ -121,13 +122,16 @@ Settings apply immediately. An asterisk indicates unsaved changes. Press F4 to u
 [b]Project type[/b]
 F3 opens the project selector. For PlatformIO, enter a folder or browse for platformio.ini and choose an environment. Upload port may be left blank to use project settings or automatic detection. The size target can build artifacts. Platform support for nobuild and size varies.
 
-Select utool.py for the original script including its board-specific diagnostic and fuse commands. Enter the path on the left.
+External script connects a compatible Python command-line tool. Its controls and diagnostics are supplied by the script.
+
+[b]Device tools and files[/b]
+F8 lists operations and explains any missing requirements. Reads may reset the device. For a write, check the device ID and proposed bytes before typing the MCU. A backup is saved before writing. F9 shows image hashes and memory usage. F10 lists the last 200 build and device operations.
 
 [b]Build and programming[/b]
 Inherit leaves build settings to the selected script. Upload speed is the PC-to-programmer link. Upload HEX uses the previous build. Build + upload requires a successful build. A reset may activate board outputs. Review the project's service procedure first.
 
 [b]Monitor[/b]
-With utool use a separate RX adapter on Linux. PlatformIO mode can reuse the upload port for a later capture. Match the baud of the flashed image. Leave the file blank for console only. Quiet requires a new file. Relative paths start in the launch directory. F6 interrupts capture.
+Ctrl+T sends a line, text or hex bytes during a PlatformIO monitor session. Hex display keeps the capture byte-exact. PlatformIO mode can reuse the upload port for a later capture. Match the baud of the flashed image. Leave the file blank for console only. Quiet requires a new file. Relative paths start in the launch directory. F6 interrupts capture.
 
 [b]Console[/b]
 Scroll both axes with the arrow keys. New output follows the end unless you scroll up. The console keeps the most recent 5,000 lines. Use the monitor's capture file for raw bytes.
@@ -188,3 +192,44 @@ class ProjectPicker(ModalScreen[str]):
             self.dismiss(str(event.path.parent))
         else:
             self.notify("Choose a platformio.ini file.", severity="warning")
+
+
+class Transmit(ModalScreen[bytes]):
+    BINDINGS = [("escape", "dismiss", "Cancel")]
+
+    def compose(self):
+        with Vertical(classes="dialog"):
+            yield Static("Send to serial port", classes="heading")
+            yield Select(
+                [("UTF-8 + LF", "line"), ("UTF-8", "text"), ("Hex bytes", "hex")],
+                value="line",
+                allow_blank=False,
+                compact=True,
+                id="encoding",
+            )
+            yield Input(placeholder="Text or hex bytes", id="payload", compact=True)
+            yield Static("Enter sends once · Esc cancels", id="tx-status", classes="muted")
+            yield Button("Send", id="transmit", classes="primary")
+
+    def on_mount(self):
+        self.query_one(Input).focus()
+
+    @on(Input.Submitted)
+    @on(Button.Pressed, "#transmit")
+    def transmit(self):
+        value = self.query_one(Input).value
+        mode = self.query_one(Select).value
+        try:
+            data = (
+                bytes.fromhex(value)
+                if mode == "hex"
+                else (value + ("\n" if mode == "line" else "")).encode()
+            )
+            if not 1 <= len(data) <= 4096:
+                raise ValueError
+        except ValueError:
+            self.query_one("#tx-status", Static).update(
+                "Enter 1–4096 bytes. Use pairs of digits in hex mode."
+            )
+            return
+        self.dismiss(data)

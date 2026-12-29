@@ -1,12 +1,83 @@
-"""Read-only context from the selected project."""
+"""Adapter for compatible Python project scripts and their build metadata."""
+
+from __future__ import annotations
 
 import configparser
 import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from .commands import Settings
+from ..operations import BUILD, FLAGS, PROGRAMMER, RESET, UART, Command, Invocation
+
+if TYPE_CHECKING:
+    from ..commands import Settings
+
+COMMANDS = {
+    "status": Command("Status", "Inspect tools, build identity and hashes without device access."),
+    "ports": Command("List ports", "List serial adapters with PlatformIO.", ("dry_run",)),
+    "report": Command(
+        "Artifact report", "Audit the existing HEX, ELF and map files.", ("dry_run",)
+    ),
+    "build": Command("Build", "Compile the project environment with PlatformIO.", BUILD + FLAGS),
+    "build-upload": Command(
+        "Build + upload",
+        "Upload only if the new build succeeds. Verification stays enabled.",
+        PROGRAMMER + BUILD + FLAGS,
+        "Build and write the new firmware to flash. " + RESET,
+    ),
+    "upload": Command(
+        "Upload HEX",
+        "Use the existing HEX without rebuilding. Check its identity first.",
+        PROGRAMMER + FLAGS,
+        "Write the existing HEX, which may be out of date. " + RESET,
+    ),
+    "diagnose": Command(
+        "Diagnose",
+        "Read fuses and verify flash against the existing HEX. No writes.",
+        PROGRAMMER + ("dry_run",),
+        RESET,
+    ),
+    "fuses": Command(
+        "Program fuses",
+        "Write and verify the production fuses defined in platformio.ini.",
+        ("port",) + FLAGS,
+        "Change device fuses. Check the service setup and target. " + RESET,
+    ),
+    "monitor": Command(
+        "UART monitor",
+        "Receive only · Linux 8N1. Use a dedicated adapter. 0 s runs until stopped.",
+        UART + ("dry_run",),
+    ),
+    "check": Command(
+        "Host checks", "Run tests, sanitizers, formatting and static analysis.", ("dry_run",)
+    ),
+    "clean": Command(
+        "Clean",
+        "Clean generated target files through PlatformIO.",
+        FLAGS,
+        "Remove target build artifacts. A new build will be needed before upload.",
+    ),
+    "help": Command(
+        "CLI help", "Show the external script usage or help for one command.", ("topic",)
+    ),
+}
+
+
+def plan(settings: Settings, command: str, topic: str) -> Invocation:
+    script = Path(settings.script).expanduser().absolute()
+    if not script.is_file():
+        raise ValueError(f"Script not found. Check Settings (F3) · {script}")
+    args = [command]
+    if command == "help" and topic:
+        if topic not in COMMANDS or topic == "help":
+            raise ValueError("Invalid help topic.")
+        args.append(topic)
+    args.extend(settings.flags(COMMANDS[command].options))
+    return Invocation(
+        script, tuple(args), warning="" if "--dry-run" in args else COMMANDS[command].warning
+    )
 
 
 @dataclass(frozen=True)
@@ -21,7 +92,7 @@ class Project:
     environment: str = ""
 
     @classmethod
-    def read(cls, script: str) -> "Project":
+    def read(cls, script: str) -> Project:
         if not script.strip():
             raise ValueError("Select a trusted script in Settings (F3).")
         path = Path(script).expanduser().resolve()
@@ -96,11 +167,3 @@ class Project:
         except (OSError, ValueError, KeyError, TypeError):
             lines.append("\nNo readable build manifest.")
         return "\n".join(lines)
-
-
-def serial_ports(output: str = "") -> list[str]:
-    """Offer local serial paths and headings from the last successful pio device list."""
-    paths = set(re.findall(r"(?m)^(COM\d+|/dev/[^\r\n]+)\r?$", output))
-    for pattern in ("serial/by-id/*", "ttyUSB*", "ttyACM*", "cu.*", "ttyAMA*"):
-        paths.update(str(path) for path in Path("/dev").glob(pattern))
-    return sorted(paths)

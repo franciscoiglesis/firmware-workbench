@@ -3,7 +3,7 @@ import Foundation
 
 let terminal = Process()
 terminal.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-let cli = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/firmware-build-flash-monitor")
+let cli = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/firmware-workbench")
 terminal.arguments = ["-b", "com.apple.Terminal", cli.path]
 try terminal.run()
 terminal.waitUntilExit()

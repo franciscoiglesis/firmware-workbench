@@ -10,4 +10,4 @@ if ! "$python" -c 'import textual, serial' 2>/dev/null; then
     echo "Install the TUI in $base with python3 -m venv .venv and .venv/bin/python -m pip install ." >&2
     exit 1
 fi
-PYTHONPATH="$base/src${PYTHONPATH:+:$PYTHONPATH}" exec "$python" -m firmware_build_flash_monitor "$@"
+PYTHONPATH="$base/src${PYTHONPATH:+:$PYTHONPATH}" exec "$python" -m firmware_workbench "$@"

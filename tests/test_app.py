@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 from textual.widgets import Checkbox, Input, Select, Static
 
-from firmware_build_flash_monitor.app import Workbench
-from firmware_build_flash_monitor.commands import Settings
-from firmware_build_flash_monitor.dialogs import Confirm, Guide, PortPicker
-from firmware_build_flash_monitor.profiles import Profiles
+from firmware_workbench.app import Workbench
+from firmware_workbench.commands import Settings
+from firmware_workbench.dialogs import Confirm, Guide, PortPicker
+from firmware_workbench.profiles import Profiles
 
 SCRIPT = Path(os.environ.get("UTOOL_TEST_SCRIPT", "")).expanduser()
 
@@ -201,11 +201,8 @@ def test_neutral_console_title(tmp_path):
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             header = screen_text(app).splitlines()[0]
-            context = "utool.py" if app.initial.driver == "utool" else "PIO · Select target"
-            assert (
-                " ".join(header.split())
-                == f"━●━ Firmware Build · Flash · Monitor {context} ◇ Default"
-            )
+            context = "External script" if app.initial.driver == "script" else "PIO · Select target"
+            assert " ".join(header.split()) == f"━●━ Firmware Workbench {context} ◇ Default"
 
     asyncio.run(scenario())
 

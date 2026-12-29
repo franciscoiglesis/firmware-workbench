@@ -1,4 +1,4 @@
-"""Run exactly one utool subprocess, streaming both output channels to the terminal."""
+"""Run one external command, streaming both output channels to the terminal."""
 
 import asyncio
 import codecs
@@ -8,9 +8,9 @@ import signal
 import sys
 from collections.abc import Callable
 
-from .commands import Invocation
+from .operations import Invocation
 
-# UART captures stay byte-for-byte intact in utool. Filter controls only for display.
+# UART captures stay byte-for-byte intact. Filter controls only for display.
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 
@@ -40,7 +40,9 @@ class Job:
             *argv,
             env=external_environment() if external else None,
             cwd=self.plan.cwd,
-            stdin=asyncio.subprocess.DEVNULL,
+            stdin=asyncio.subprocess.PIPE
+            if self.plan.native_command == "monitor"
+            else asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             start_new_session=os.name == "posix",
@@ -72,6 +74,12 @@ class Job:
             if process.returncode is None:
                 await self.stop()
 
+    async def send(self, data: bytes) -> None:
+        if not self.process or self.stopping or not self.process.stdin:
+            raise RuntimeError("Serial monitor is not running.")
+        self.process.stdin.write(data)
+        await self.process.stdin.drain()
+
     async def stop(self) -> None:
         self.stopping = True
         process = self.process
@@ -79,7 +87,7 @@ class Job:
             return
         try:
             if os.name == "posix":
-                # Ctrl-C semantics let utool unwind the UART context and restore termios.
+                # Ctrl-C semantics let the child unwind the UART context and restore termios.
                 os.killpg(process.pid, signal.SIGINT)
             else:
                 process.terminate()

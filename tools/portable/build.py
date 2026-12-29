@@ -19,7 +19,7 @@ ROOT = HERE.parents[1]
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
 VERSION = PROJECT["version"]
 RELEASE = Version(VERSION)
-PRODUCT = "Firmware Build Flash Monitor"
+PRODUCT = "Firmware Workbench"
 AUTHOR = PROJECT["authors"][0]["name"]
 OUTPUT = ROOT / "dist" / "portable"
 
@@ -87,8 +87,8 @@ def windows_resources(work: Path) -> None:
         "FileDescription": PROJECT["description"],
         "FileVersion": VERSION,
         "ProductVersion": VERSION,
-        "InternalName": "firmware-build-flash-monitor",
-        "OriginalFilename": "firmware-build-flash-monitor.exe",
+        "InternalName": "firmware-workbench",
+        "OriginalFilename": "firmware-workbench.exe",
         "LegalCopyright": f"{AUTHOR} · Apache-2.0",
     }
     strings = [StringStruct(key, value) for key, value in fields.items()]
@@ -101,7 +101,7 @@ def windows_resources(work: Path) -> None:
     )
     info = work / "version.txt"
     info.write_text(str(resource), encoding="utf-8")
-    artwork = work / "firmware-build-flash-monitor.ico"
+    artwork = work / "firmware-workbench.ico"
     icon(artwork)
 
 
@@ -111,20 +111,20 @@ def mac_app(binary: Path, archive: Path) -> None:
     programs = contents / "MacOS"
     programs.mkdir(parents=True)
     (contents / "Resources").mkdir()
-    icon(contents / "Resources" / "firmware-build-flash-monitor.icns")
+    icon(contents / "Resources" / "firmware-workbench.icns")
     info = {
-        "CFBundleIdentifier": "com.github.franciscoiglesis.firmware-build-flash-monitor",
+        "CFBundleIdentifier": "com.github.franciscoiglesis.firmware-workbench",
         "CFBundleVersion": RELEASE.base_version,
         "CFBundleShortVersionString": RELEASE.base_version,
         "CFBundleExecutable": "Launcher",
-        "CFBundleIconFile": "firmware-build-flash-monitor.icns",
+        "CFBundleIconFile": "firmware-workbench.icns",
         "LSMinimumSystemVersion": "15.0",
         "CFBundleName": PRODUCT,
         "CFBundlePackageType": "APPL",
         "NSHumanReadableCopyright": f"{AUTHOR} · Apache-2.0",
     }
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
-    cli = binary.rename(programs / "firmware-build-flash-monitor")
+    cli = binary.rename(programs / "firmware-workbench")
     # Keep the launcher deployment target independent of the hosted runner's OS.
     target = f"{platform.machine()}-apple-macosx15.0"
     subprocess.run(
@@ -152,7 +152,7 @@ def build(work: Path) -> None:
     arch = {"amd64": "x64", "x86_64": "x86_64", "aarch64": "arm64", "arm64": "arm64"}[
         platform.machine().lower()
     ]
-    filename = f"firmware-build-flash-monitor-{VERSION}-{system}-{arch}"
+    filename = f"firmware-workbench-{VERSION}-{system}-{arch}"
     licenses = work / "LICENSES.txt"
     notices(licenses)
     if system == "windows":
@@ -166,16 +166,16 @@ def build(work: Path) -> None:
             work / "build",
             "--distpath",
             work,
-            HERE / "firmware-build-flash-monitor.spec",
+            HERE / "firmware-workbench.spec",
         ],
         check=True,
     )
     OUTPUT.mkdir(parents=True, exist_ok=True)
     if system == "macos":
-        mac_app(work / "firmware-build-flash-monitor", OUTPUT / f"{filename}.zip")
+        mac_app(work / "firmware-workbench", OUTPUT / f"{filename}.zip")
     else:
         suffix = ".exe" if system == "windows" else ""
-        shutil.copy2(work / f"firmware-build-flash-monitor{suffix}", OUTPUT / f"{filename}{suffix}")
+        shutil.copy2(work / f"firmware-workbench{suffix}", OUTPUT / f"{filename}{suffix}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,193 @@
+"""Browse local build outputs without executing a toolchain."""
+
+import hashlib
+import re
+import struct
+from pathlib import Path
+
+from rich.text import Text
+from textual import on
+from textual.containers import Vertical
+from textual.screen import ModalScreen
+from textual.widgets import OptionList, Static
+
+from .targets import TargetInfo
+
+
+def digest(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def memory(path: Path) -> tuple[int, int]:
+    """Estimate image and static RAM bytes from allocated ELF sections."""
+    with path.open("rb") as file:
+        header = file.read(64)
+        if (
+            len(header) < 64
+            or header[:4] != b"\x7fELF"
+            or header[4] not in (1, 2)
+            or header[5] not in (1, 2)
+        ):
+            raise ValueError("Unrecognized ELF")
+        little = "<" if header[5] == 1 else ">"
+        wide = header[4] == 2
+        offset = struct.unpack_from(little + ("Q" if wide else "I"), header, 40 if wide else 32)[0]
+        stride, count = struct.unpack_from(little + "HH", header, 58 if wide else 46)
+        layout = struct.Struct(little + ("IIQQQQ" if wide else "IIIIII"))
+        if (
+            not 0 < count <= 8192
+            or not layout.size <= stride <= 256
+            or offset + stride * count > path.stat().st_size
+        ):
+            raise ValueError("Invalid section table")
+        file.seek(offset)
+        flash = ram = 0
+        for _ in range(count):
+            _, kind, flags, address, _, size = layout.unpack_from(file.read(stride))
+            if not flags & 2:
+                continue
+            # AVR ELF places EEPROM and configuration bytes in separate address ranges.
+            if struct.unpack_from(little + "H", header, 18)[0] == 83 and address >= 0x810000:
+                continue
+            if kind != 8:
+                flash += size
+            if flags & 1:
+                ram += size
+        return flash, ram
+
+
+def image_key(files):
+    elf = next((f for f in files if f.name == "firmware.elf"), None)
+    if not elf:
+        return ""
+    stat = elf.stat()
+    return f"{elf}:{stat.st_size}:{stat.st_mtime_ns}"
+
+
+def build_report(files, lines):
+    key = image_key(files)
+    found = dict()
+    for name, used, total in re.findall(
+        r"(RAM|Flash):[^\n]*?\(used (\d{1,12}) bytes from (\d{1,12}) bytes\)", "\n".join(lines)
+    ):
+        if int(total):
+            found[name] = label(int(used), int(total))
+    if key and "Flash" in found and "RAM" in found:
+        return key, f"PlatformIO · Flash {found['Flash']}   RAM {found['RAM']}"
+    return None
+
+
+def label(used, total):
+    if used is None:
+        return "unknown"
+    return f"{used:,} B" + (f" / {total:,} B ({used / total:.1%})" if total else "")
+
+
+def usage(files: list[Path], target: TargetInfo, reports=None) -> str:
+    if reports and (report := reports.get(image_key(files))):
+        return report
+    elf = next((file for file in files if file.name == "firmware.elf"), None)
+    if not elf:
+        elf = next((file for file in files if file.suffix == ".elf"), None)
+    try:
+        flash, ram = memory(elf) if elf else (None, None)
+    except (OSError, ValueError, struct.error):
+        flash = ram = None
+
+    return f"ELF estimate · Flash {label(flash, target.flash)}   RAM {label(ram, target.ram)}"
+
+
+class Artifacts(ModalScreen):
+    BINDINGS = [("escape", "dismiss", "Close")]
+
+    def __init__(self, files, target, reports):
+        super().__init__()
+        self.files = files
+        self.target = target
+        self.reports = reports
+
+    def compose(self):
+        with Vertical(classes="dialog wide"):
+            yield Static("Build files · Esc to close", classes="heading")
+            yield Static(usage(self.files, self.target, self.reports), markup=False)
+            yield OptionList(
+                *(Text(f"{f.name}    {f.stat().st_size:,} B") for f in self.files), id="files"
+            )
+            yield Static(
+                "No artifacts found. Build the selected environment first.",
+                id="file-detail",
+                markup=False,
+            )
+
+    @on(OptionList.OptionHighlighted, "#files")
+    def highlight_file(self, event):
+        path = self.files[event.option_index]
+        try:
+            with path.open("rb") as file:
+                prefix = file.read(48)
+            sample = (
+                prefix.hex(" ")
+                if path.suffix in (".bin", ".elf")
+                else prefix.decode("utf-8", "replace")
+            )
+            detail = f"{path}\nSHA-256   {digest(path)}\n{sample}"
+        except OSError as error:
+            detail = str(error)
+        self.query_one("#file-detail", Static).update(detail)
+
+
+def validate_hex(data: bytes):
+    """Check Intel HEX record boundaries, lengths, checksums and final EOF."""
+    payload = end = False
+    for line in data.splitlines():
+        try:
+            row = bytes.fromhex(line[1:].decode("ascii"))
+        except ValueError as error:
+            raise ValueError("Invalid Intel HEX encoding.") from error
+        if (
+            end
+            or not line.startswith(b":")
+            or len(row) < 5
+            or len(row) != row[0] + 5
+            or sum(row) % 256
+            or row[3] > 5
+        ):
+            raise ValueError("Invalid Intel HEX length, type or checksum.")
+        kind = row[3]
+        if kind == 0:
+            payload |= row[0] > 0
+        elif row[1:3] != b"\x00\x00" or row[0] != {1: 0, 2: 2, 3: 4, 4: 2, 5: 4}[kind]:
+            raise ValueError("Invalid Intel HEX address record.")
+        end = kind == 1
+    if not end or not payload:
+        raise ValueError("Intel HEX is empty or missing its end record.")
+
+
+def image_hashes(files: list[Path]) -> dict[Path, str]:
+    candidates = [
+        path
+        for path in files
+        if path.suffix in (".hex", ".bin", ".elf")
+        and path.stem.lower()
+        not in {"partitions", "bootloader", "boot_app0", "otadata", "metadata"}
+    ]
+    if any(p.stem == "firmware" for p in candidates):
+        candidates = [p for p in candidates if p.stem == "firmware"]
+    if not candidates or len({p.stem for p in candidates}) != 1:
+        raise ValueError(
+            "No unambiguous firmware image found. Build the selected environment first."
+        )
+    result = {}
+    for path in candidates:
+        size = path.stat().st_size
+        if not size:
+            raise ValueError(f"Empty firmware image · {path.name}")
+        if path.suffix == ".hex":
+            if size > 32 * 1024 * 1024:
+                raise ValueError("HEX image exceeds the 32 MiB inspection limit.")
+            validate_hex(path.read_bytes())
+        if path.suffix == ".elf":
+            memory(path)
+        result[path] = digest(path)
+    return result

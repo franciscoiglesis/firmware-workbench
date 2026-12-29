@@ -138,3 +138,11 @@ Target, #native-target { height: auto; }
 #folders { height: 55vh; background: $ink; margin-top: 1; }
 #board { height: 1; }
 #profile { height: 1; }
+.dialog.wide { width: 94; }
+#files { height: auto; max-height: 35vh; margin: 1 0; }
+#device-panel { height: 90%; }
+#device-log { height: 1fr; margin-top: 1; }
+#device-run { margin-left: 1; }
+#device-panel Input { margin: 1 0 0 0; }
+#device-panel .heading { height: auto; max-height: 2; }
+#capability { margin-top: 1; }

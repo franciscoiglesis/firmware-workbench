@@ -3,12 +3,12 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "firmware-build-flash-monitor"
-version = "1.0.0rc4"
+name = "firmware-workbench"
+version = "1.0.0rc5"
 authors = [{name = "Francisco Iglesis"}]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-description = "Build, flash and monitor firmware from the terminal"
+description = "Modular terminal workbench for firmware development"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["textual>=8.2,<9", "pyserial==3.5"]
@@ -20,7 +20,8 @@ classifiers = [
 ]
 
 [project.scripts]
-firmware-build-flash-monitor = "firmware_build_flash_monitor.cli:main"
+fwbench = "firmware_workbench.cli:main"
+firmware-workbench = "firmware_workbench.cli:main"
 
 [project.optional-dependencies]
 dev = ["build>=1.2", "pytest>=8", "ruff==0.17.8", "twine>=6"]

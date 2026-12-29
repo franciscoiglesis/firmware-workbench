@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-rc.5 — 2026-12-29
+
+- Rename the project to Firmware Workbench. Install `fwbench` or `firmware-workbench`. Read earlier profiles without changing the old store.
+- Separate PlatformIO, optional scripts, device adapters, serial I/O, artifacts and history. Restore project and environment preferences without copying ports between targets.
+- Show board metadata and check upload inputs, image integrity and device identity where available.
+- Add F8 device operations, F9 build files and memory reports, and F10 activity history.
+- Review and back up data before direct device writes. Add independent verification, firmware restore, EEPROM changes and part-specific fuse masks.
+- Add text and hex transmission with Ctrl+T and a hex view with raw receive capture.
+
+
 ## 1.0.0-rc.4 — 2026-12-29
 
 - Prefer an explicit target, then the current PlatformIO project, then the last profile. Leave the target empty if none applies.

@@ -47,7 +47,7 @@ def main():
         version = subprocess.check_output([*command, "--version"], cwd=tmp, text=True)
         assert version.strip() == f"{meta['name']} {meta['version']}"
         help_text = subprocess.check_output([*command, "--help"], cwd=tmp, text=True)
-        assert "--project" in help_text and "--utool" in help_text
+        assert "--project" in help_text and "--script" in help_text
         subprocess.run([*command, "--self-test"], cwd=tmp, check=True, timeout=60)
     print("Offline imports, command help and terminal dry run passed.")
 

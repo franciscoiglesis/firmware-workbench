@@ -9,6 +9,8 @@
 *.key
 /profiles.json
 *.raw
+*.fwb
+history.jsonl
 *.log
 
 # Python and local build products

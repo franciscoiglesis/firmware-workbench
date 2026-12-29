@@ -23,7 +23,7 @@ sys.path.insert(0, packages)
 # Let the serial receiver started by this process find the same pyserial.
 os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, (packages, os.getenv("PYTHONPATH"))))
 
-from firmware_build_flash_monitor.cli import main
+from firmware_workbench.cli import main
 
 raise SystemExit(main())
 '''

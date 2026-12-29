@@ -5,10 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from firmware_build_flash_monitor.commands import COMMANDS, Settings
-from firmware_build_flash_monitor.profiles import Profiles
-from firmware_build_flash_monitor.project import Project, serial_ports
-from firmware_build_flash_monitor.runner import Job
+from firmware_workbench.adapters.script import COMMANDS, Project
+from firmware_workbench.commands import Settings
+from firmware_workbench.ports import serial_ports
+from firmware_workbench.profiles import Profiles
+from firmware_workbench.runner import Job
 
 SCRIPT = Path(os.environ.get("UTOOL_TEST_SCRIPT", "")).expanduser()
 

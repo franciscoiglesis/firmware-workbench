@@ -8,6 +8,8 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from .targets import TargetInfo
+
 
 def project_root(folder: str) -> Path:
     if not folder:
@@ -21,6 +23,11 @@ class NativeProject:
     root: Path
     environments: dict[str, str]
     default: str
+    config: configparser.ConfigParser
+
+    def target(self, environment: str) -> TargetInfo:
+        self.check(environment)
+        return TargetInfo.read(self.root, self.config, environment)
 
     @classmethod
     def read(cls, folder: str) -> "NativeProject":
@@ -56,7 +63,7 @@ class NativeProject:
         ).strip()
         if default not in environments:
             default = next(iter(environments)) if len(environments) == 1 else ""
-        return cls(root, environments, default)
+        return cls(root, environments, default, config)
 
     def check(self, environment: str):
         if environment not in self.environments:
@@ -69,12 +76,25 @@ class NativeProject:
                 return str(executable)
         return shutil.which("pio") or shutil.which("platformio") or "pio"
 
+    def files(self, environment: str) -> list[Path]:
+        self.check(environment)
+        if not re.fullmatch(r"[\w.\-]+", environment) or environment in (".", ".."):
+            raise ValueError("Unsafe build directory.")
+        base = self.config.get("platformio", "build_dir", fallback=".pio/build")
+        folder = self.root / base / environment
+        if folder.is_symlink() or not folder.is_dir():
+            return []
+        return sorted(
+            file
+            for file in folder.iterdir()
+            if file.suffix.lower() in {".hex", ".elf", ".bin", ".map"}
+            and file.is_file()
+            and not file.is_symlink()
+        )
+
     def artifacts(self, environment: str) -> str:
-        if not re.fullmatch(r"[a-zA-Z0-9_.-]+", environment) or environment in {".", ".."}:
-            return "Select an environment."
-        folder = self.root / ".pio/build" / environment
-        files = []
-        for file in sorted(folder.glob("*")):
-            if file.is_file() and file.suffix in {".hex", ".elf", ".map", ".bin", ".uf2"}:
-                files.append(f"{file.name:<18} {file.stat().st_size:>10,} bytes")
-        return "\n".join(files) or "No images in .pio/build/" + environment
+        files = self.files(environment)
+        return (
+            "\n".join(f"{file.name:<18} {file.stat().st_size:>10,} bytes" for file in files)
+            or "No build files yet."
+        )

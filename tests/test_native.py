@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 from textual.widgets import Input, Select
 
-from firmware_build_flash_monitor.app import Workbench
-from firmware_build_flash_monitor.commands import Settings
-from firmware_build_flash_monitor.profiles import Profiles
-from firmware_build_flash_monitor.runner import Job
+from firmware_workbench.app import Workbench
+from firmware_workbench.commands import Settings
+from firmware_workbench.profiles import Profiles
+from firmware_workbench.runner import Job
 
 
 @pytest.fixture
@@ -107,7 +107,7 @@ def test_select_project_and_environment(project, tmp_path):
             assert app.menu.option_count == 10
             assert app.plan().argv[-2:] == ["-e", "third"]
             await pilot.press("f3")
-            app.query_one("#driver", Select).value = "utool"
+            app.query_one("#driver", Select).value = "script"
             await pilot.press("f3")
             assert app.menu.option_count == 12
         other = Workbench(path)
@@ -171,7 +171,7 @@ def test_first_launch_in_project(project, monkeypatch, tmp_path):
 
 
 def test_generic_utool_environment(tmp_path):
-    from firmware_build_flash_monitor.project import Project
+    from firmware_workbench.adapters.script import Project
 
     root = tmp_path / "firmware"
     root.mkdir()
@@ -191,11 +191,11 @@ def test_native_high_speed_and_cli_help(project):
     assert "--baud=230400" in settings.plan("monitor").args
     assert settings.plan("help", "monitor").args == ("--help",)
     with pytest.raises(ValueError):
-        replace(settings, driver="utool").plan("monitor")
+        replace(settings, driver="script").plan("monitor")
 
 
 def test_project_picker(project, tmp_path):
-    from firmware_build_flash_monitor.dialogs import ProjectPicker
+    from firmware_workbench.dialogs import ProjectPicker
 
     async def scenario():
         app = Workbench(tmp_path / "data.json", project=project)
@@ -216,3 +216,56 @@ def test_project_picker(project, tmp_path):
             assert not app.has_output
 
     asyncio.run(scenario())
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Uses a Linux pseudo-terminal")
+def test_two_way_monitor_hex_display_preserves_capture(project, tmp_path):
+    import pty
+
+    from textual.widgets import Checkbox
+
+    master, slave = pty.openpty()
+    out = tmp_path / "received.raw"
+
+    async def scenario():
+        app = Workbench(tmp_path / "profiles.json", project=project)
+        async with app.run_test(size=(112, 35)) as pilot:
+            app.menu.highlighted = 6
+            await pilot.pause()
+            assert app.command == "monitor"
+            assert len(app.query("#hex_view")) == 1
+            app.query_one("#hex_view", Checkbox).value = True
+            app.query_one("#debug_port", Input).value = os.ttyname(slave)
+            app.query_one("#output", Input).value = str(out)
+            await pilot.press("f5")
+            async with asyncio.timeout(5):
+                while "Monitoring" not in "".join(app.console_log.lines):
+                    await asyncio.sleep(0.02)
+            os.write(master, b"\x00\xfftest")
+            await pilot.press("ctrl+t")
+            app.screen.query_one("#payload", Input).value = "01 ff 00"
+            app.screen.query_one("#encoding", Select).value = "hex"
+            await pilot.press("enter")
+            os.set_blocking(master, False)
+            async with asyncio.timeout(4):
+                while True:
+                    try:
+                        assert os.read(master, 32) == b"\x01\xff\x00"
+                        break
+                    except BlockingIOError:
+                        await asyncio.sleep(0.02)
+            await pilot.press("ctrl+t")
+            app.screen.query_one("#payload", Input).value = "ping"
+            await pilot.press("enter")
+            await pilot.pause(0.25)
+            assert os.read(master, 32) == b"ping\n"
+            assert "00 FF 74 65 73 74" in "".join(app.console_log.lines)
+            await pilot.press("f6")
+            await app.workers.wait_for_complete()
+            assert out.read_bytes() == b"\x00\xfftest"
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        os.close(master)
+        os.close(slave)

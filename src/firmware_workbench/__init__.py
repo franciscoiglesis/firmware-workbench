@@ -10,4 +10,4 @@ if _source.name == "src" and (_source.parent / "pyproject.toml").is_file():
     with (_source.parent / "pyproject.toml").open("rb") as _project:
         __version__ = tomllib.load(_project)["project"]["version"]
 else:
-    __version__ = version("firmware-build-flash-monitor")
+    __version__ = version("firmware-workbench")

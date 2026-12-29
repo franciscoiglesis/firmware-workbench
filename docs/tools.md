@@ -25,6 +25,8 @@ Each project selects its own compiler, framework, uploader and other build depen
 
 Use **Packages** in PlatformIO mode or **Status** in script mode to inspect the current setup. Run `pio pkg list -e ENVIRONMENT` in a project to compare installed packages. Tools, platform packages, frameworks, libraries, firmware and board-specific scripts remain external. Prepare these separately before building without network access.
 
+See [device tools](devices.md) for direct adapter requirements and limitations. The monitor uses pySerial for receive capture and explicit transmission.
+
 ## Development tools
 
 The local candidate uses Hatchling for Python packages and PyInstaller 6.22.3 with CPython 3.13.18 for the portable applications. See the [release guide](releasing.md) for the packaging steps and platform checks.

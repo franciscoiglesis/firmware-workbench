@@ -10,8 +10,8 @@ analysis = Analysis(
     [str(Path(SPECPATH) / "entry.py")],
     datas=[
         (str(stage / "LICENSES.txt"), "."),
-        *collect_data_files("firmware_build_flash_monitor"),
-        *copy_metadata("firmware-build-flash-monitor"),
+        *collect_data_files("firmware_workbench"),
+        *copy_metadata("firmware-workbench"),
         *copy_metadata("textual"),
     ],
     hiddenimports=collect_submodules("textual.widgets"),
@@ -42,7 +42,7 @@ for name, source, kind in analysis.pure:
 
 resources = {}
 if sys.platform == "win32":
-    resources = dict(icon=str(stage / "firmware-build-flash-monitor.ico"), version=str(stage / "version.txt"))
+    resources = dict(icon=str(stage / "firmware-workbench.ico"), version=str(stage / "version.txt"))
 
 EXE(
     PYZ(modules),
@@ -50,7 +50,7 @@ EXE(
     analysis.binaries,
     data,
     [],
-    name="firmware-build-flash-monitor",
+    name="firmware-workbench",
     console=True,
     upx=False,
     **resources,
