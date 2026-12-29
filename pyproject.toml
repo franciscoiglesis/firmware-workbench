@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "firmware-build-flash-monitor"
-version = "1.0.0rc2"
+version = "1.0.0rc3"
 authors = [{name = "Francisco Iglesis"}]
 license = "Apache-2.0"
 license-files = ["LICENSE"]

@@ -154,6 +154,11 @@ def test_native_monitor(project, tmp_path):
 def test_first_launch_in_project(project, monkeypatch, tmp_path):
     monkeypatch.chdir(project)
 
+    initial = Profiles.read(tmp_path / "preferences.json")
+    assert initial.items[initial.active] == Settings(
+        driver="pio", project=str(project), environment="debug"
+    )
+
     async def open_project():
         app = Workbench(tmp_path / "preferences.json", project=Path.cwd())
         async with app.run_test():

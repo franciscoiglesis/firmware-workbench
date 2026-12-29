@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .commands import Settings
+from .native import NativeProject
 
 
 def default_path() -> Path:
@@ -25,15 +26,26 @@ class Profiles:
     items: dict[str, Settings]
 
     @classmethod
-    def initial(cls) -> "Profiles":
-        return cls("Default", {"Default": Settings(driver="pio")})
+    def initial(cls, *, detect_project: bool = True) -> "Profiles":
+        settings = Settings(driver="pio")
+        if detect_project and Path("platformio.ini").is_file():
+            try:
+                project = NativeProject.read(".")
+            except (OSError, RuntimeError, ValueError):
+                # An unreadable or invalid local file is not a project selection.
+                pass
+            else:
+                settings = Settings(
+                    driver="pio", project=str(project.root), environment=project.default
+                )
+        return cls("Default", {"Default": settings})
 
     @classmethod
-    def read(cls, path: Path) -> "Profiles":
+    def read(cls, path: Path, *, detect_project: bool = True) -> "Profiles":
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            return cls.initial()
+            return cls.initial(detect_project=detect_project)
         try:
             if raw["version"] != 1:
                 raise ValueError("Unknown profiles version.")

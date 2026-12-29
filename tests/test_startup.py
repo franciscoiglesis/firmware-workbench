@@ -100,11 +100,6 @@ def test_profile_has_no_implicit_script(workspace):
     assert Workbench(workspace).initial == profile
 
 
-def test_launch_folder_does_not_select_a_project(workspace):
-    (workspace.parent / "platformio.ini").write_text("[env:local]\n")
-    assert Workbench(workspace).initial == Settings(driver="pio", script="")
-
-
 def test_broken_profile_does_not_trigger_discovery(workspace):
     workspace.write_text("{invalid")
     app = Workbench(workspace)
@@ -132,3 +127,46 @@ def test_clearing_a_selected_project_restores_the_empty_state(workspace):
             assert not app.form.read().environment
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "contents", ["", "malformed", "[platformio]\n", "[env:]\n", "[env:bad]\ninvalid"]
+)
+def test_invalid_local_project_leaves_target_empty(workspace, contents):
+    (workspace.parent / "platformio.ini").write_text(contents)
+    assert Workbench(workspace).initial == Settings(driver="pio", script="")
+    assert not workspace.exists()
+
+
+@pytest.mark.parametrize(
+    ("contents", "expected"),
+    [
+        ("[env:local]\nplatform = native\n", "local"),
+        ("[env:one]\n[env:two]\n", ""),
+        ("[platformio]\ndefault_envs = two\n[env:one]\n[env:two]\n", "two"),
+    ],
+)
+def test_only_the_local_platformio_project_is_detected(workspace, contents, expected, monkeypatch):
+    monkeypatch.delenv("PLATFORMIO_DEFAULT_ENVS", raising=False)
+    (workspace.parent / "platformio.ini").write_text(contents)
+    (workspace.parent / "utool.py").touch()
+    assert Workbench(workspace).initial == Settings(
+        driver="pio", project=str(workspace.parent), environment=expected, script=""
+    )
+    assert not workspace.exists()
+
+
+def test_explicit_selection_and_saved_profiles_take_precedence(workspace):
+    (workspace.parent / "platformio.ini").write_text("[env:local]\n")
+    script = workspace.parent / "custom.py"
+    script.touch()
+    assert Workbench(workspace, script=script).initial == Settings(script=str(script))
+    project = workspace.parent / "explicit"
+    assert Workbench(workspace, project=project).initial == Settings(
+        driver="pio", project=str(project)
+    )
+    saved = Settings(driver="pio", project=str(project), environment="chosen")
+    Profiles.initial().save(workspace, "Bench", saved)
+    assert Workbench(workspace).initial == saved
+    assert Workbench(workspace, script=script).initial.script == str(script)
+    assert Profiles.read(workspace).items["Bench"] == saved

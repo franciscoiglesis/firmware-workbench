@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.3 — 2026-12-29
+
+- Open a valid PlatformIO project in the launch directory when no saved profile or explicit target is available.
+- Leave the selection empty if the local file is missing or invalid. Never search other checkouts or select a script automatically.
+
 ## 1.0.0-rc.2 — 2026-12-29
 
 - Start with an empty target and ports unless a saved profile or explicit command-line option supplies them. Use `--project .` to open the current PlatformIO project.

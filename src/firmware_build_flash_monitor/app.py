@@ -55,11 +55,12 @@ class Workbench(App):
         super().__init__()
         self.path = config or default_path()
         self.load_error = ""
+        detect_project = script is None and project is None
         try:
-            self.profiles = Profiles.read(self.path)
+            self.profiles = Profiles.read(self.path, detect_project=detect_project)
         except (OSError, ValueError) as error:
             self.load_error = f"Cannot read {self.path} · {error}"
-            self.profiles = Profiles.initial()
+            self.profiles = Profiles.initial(detect_project=detect_project)
         self.initial = self.profiles.items[self.profiles.active]
         if script is not None:
             self.initial = replace(
