@@ -1,0 +1,139 @@
+# Firmware Build · Flash · Monitor
+
+A keyboard-driven terminal application for building firmware, uploading images and capturing serial output. Choose a PlatformIO project and environment, or point the console at a compatible `utool.py` to use its board-specific operations. Each profile keeps its own project, ports, build options and capture settings.
+
+![Command menu, upload form, command preview and console with the previous help output](docs/workspace.png)
+
+## Start
+
+Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. Python 3.11 or newer is required.
+
+**Offline archive.** Extract `firmware-build-flash-monitor-0.1.0-offline.zip`, enter the extracted folder and run the following command. No pip or network connection is needed to open the console.
+
+```sh
+python3 start.py
+```
+
+**Prepared source checkout.** With the local virtual environment in place, run the launcher from any directory.
+
+```sh
+./run.sh
+./run.sh --project ~/projects/controller -e debug
+./run.sh --utool ~/projects/controller/utool.py
+```
+
+**New installation.** From the repository root, create a virtual environment and install the package. The runtime lock matches the offline archive.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -c requirements-runtime.txt .
+.venv/bin/firmware-build-flash-monitor --help
+.venv/bin/firmware-build-flash-monitor
+```
+
+All launchers accept the same options. `--project` takes a folder or a `platformio.ini` file. `-e` selects an environment for that project. `--utool` selects a script. `--config /path/to/profiles.json` uses a separate profile store. Save with F4 to keep session overrides.
+
+Firmware tools and projects are external. Install the project's build dependencies before a real build or upload. PlatformIO may download missing packages. See the [tool inventory](docs/tools.md) for the tested versions and offline boundaries.
+
+## First run
+
+1. Press **F3** and select the project type. Use only trusted projects and scripts. Build systems can execute project code.
+2. For **PlatformIO**, type the project folder or choose **…** and open its `platformio.ini`. Pick an environment. For **utool.py**, enter the path to the original script on the left.
+3. Set the ports. The **…** buttons offer local adapters and names from the last successful **List ports** scan. You can also type a path or port manually.
+4. Enable **Dry run**. Press **F4**, enter a profile name and press Enter. Use **F3** to return.
+5. Select **Build** with the arrow keys and press **F5**. Review the preview and log. Clear **Dry run** when ready to perform the operation. Upload, cleanup and board-specific UPDI access require confirmation.
+
+With no saved profile, a local `platformio.ini` selects PlatformIO. Otherwise the console looks for `utool.py` in the launch directory or a single matching checkout under `~/Arduino/*/` with a sibling `firmware/platformio.ini`. If none is found, open Settings to choose a project. Startup never executes a build or probes the device.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ | Select a command without executing it |
+| Tab / Shift+Tab | Move between fields and actions |
+| Enter / Space | Activate a button, list or checkbox |
+| F1 | Open the console guide |
+| F2 / Esc | Return to commands or close the current dialog |
+| F3 | Edit all settings or return to the workspace |
+| F4 | Save changes to the current profile or save a copy |
+| F5 | Run the selected command from the workspace |
+| F6 | Interrupt the active process |
+| F7 | Expand or restore the output console |
+| Ctrl+Q | Quit, with a prompt for unsaved edits |
+
+The command preview follows edits. The console retains the last run's output, elapsed time and exit status. Only one process runs at a time. F6 sends an interrupt to the process group on Linux. Interrupting a write can leave partial firmware. The console asks again before stopping a programming operation.
+
+## Profiles
+
+Changes take effect for the next invocation. An asterisk marks unsaved edits. **F4** updates the active profile if you keep its name. Entering a new name saves a copy. **Load** switches profiles and remembers the selection for the next launch. **Defaults** resets command options while retaining the selected project.
+
+The default store is `${XDG_CONFIG_HOME:-$HOME/.config}/firmware-build-flash-monitor/profiles.json`. Saves replace the JSON atomically. A malformed file is preserved and saving is blocked until you repair it or choose another file using `--config`. The console does not create a temporary INI or edit the project's configuration. Profiles are plain text. Avoid storing credentials in paths or port strings.
+
+## PlatformIO projects
+
+Choose a folder containing `platformio.ini`. The environment selector reads literal `[env:name]` sections from that file and ordinary `extra_configs` paths or globs. A single default or a sole environment is selected automatically. Otherwise select one explicitly. Complex computed include paths may require a project-specific wrapper.
+
+The backend runs in the selected folder. It prefers `.venv/bin/pio` or `.venv/Scripts/pio.exe`, then searches PATH for `pio` or `platformio`. The active environment appears in the header. Build settings, upload protocol and normal upload speed come from the project.
+
+| Command | Operation |
+| --- | --- |
+| Packages | `pio pkg list -e ENV` |
+| List ports | `pio device list` |
+| Size report | `pio run -e ENV -t size`, which may build the image |
+| Build | `pio run -e ENV` |
+| Build + upload | `pio run -e ENV -t upload` |
+| Upload only | `pio run -e ENV -t nobuild -t upload` |
+| Serial monitor | Bundled pySerial receiver, raw capture and optional time limit |
+| Static checks | `pio check -e ENV` |
+| Clean | `pio run -e ENV -t clean` |
+| CLI help | General help or help for the selected command |
+
+Leave the upload port empty for project settings or automatic detection. Select a port explicitly when more than one board is attached. The platform must support the requested targets, especially `size` and `nobuild`. The artifact overview looks under the conventional `.pio/build/ENV` directory. The native dry run displays the planned command without starting it.
+
+## Compatible utool.py projects
+
+Keep the original script beside its `firmware/` directory. This backend invokes that script using the console's Python interpreter. The script owns the environment, tool version checks, programming and verification. Use the PlatformIO backend for other environments.
+
+| Command | Script action |
+| --- | --- |
+| Status | `status` reports tools, hashes and build identity without device access |
+| List ports | `ports` lists adapters |
+| Artifact report | `report` audits the current HEX, ELF and map |
+| Build | `build` compiles the firmware |
+| Build + upload | `build-upload` uploads only after a successful build |
+| Upload HEX | `upload` uses the existing HEX without rebuilding |
+| Diagnose | `diagnose` reads fuses and compares flash with the existing HEX |
+| Program fuses | `fuses` writes and verifies the project's fuse values |
+| UART monitor | `monitor` starts the script's Linux receive-only monitor |
+| Host checks | `check` runs the project's tests, sanitizers, formatter and analysis |
+| Clean | `clean` removes generated target files |
+| CLI help | `help` or `help COMMAND` displays the original documentation |
+
+**Build settings.** Log level accepts Inherit, OFF, INFO, DEBUG or TRACE. Debug baud is the compiled UART speed. For inherited values the reference build resolves `LC_LOG_LEVEL` and `LC_DEBUG_BAUD`, then `custom_log_level` and `custom_debug_baud` in the INI, then the header defaults. The console displays the effective values and their sources. An explicit choice uses the script's CLI flag. Upload speed controls the programmer link independently. Verbose and dry-run flags are passed only to supported commands.
+
+**Hardware.** The script requires an explicit programmer port. Check the service procedure before connecting. Even a read-only UPDI session can reset the board and trigger automatic startup, including optical output on the reference controller. To compare the current image with device flash, diagnose before rebuilding. Fuse programming is a separate operation. These hardware-specific actions are available only through the script.
+
+## Monitor and capture
+
+Select the UART port and match the baud of the flashed image. The script uses a dedicated adapter on Linux. PlatformIO mode can reuse the upload port once programming ends. Opening a serial adapter may reset a board. Both receivers use 8N1 and send no application commands.
+
+Set **Seconds** to `0` for continuous capture or enter a positive duration. Use a new **Capture file** for raw bytes. Relative paths start in the directory from which the console was launched. The parent directory must exist. Existing files are never overwritten. **Quiet** requires a file. If you save a capture path in a profile, change it before recording a second session.
+
+The display decodes UTF-8 with replacement, filters control characters and splits very long lines. Use F7 and the arrow keys to inspect the latest 5,000 lines. The optional raw file preserves the original data.
+
+## Development and verification
+
+```sh
+.venv/bin/python -m pip install -e '.[dev]' hatchling
+.venv/bin/ruff check src tests tools
+.venv/bin/ruff format --check src tests tools
+.venv/bin/python -m pytest -q
+.venv/bin/hatchling build
+.venv/bin/python tools/bundle.py
+.venv/bin/python tools/verify_bundle.py
+(cd dist && sha256sum -c SHA256SUMS)
+```
+
+Set `UTOOL_TEST_SCRIPT` to a trusted compatible script to run the optional integration checks outside the detected checkout. Tests use simulated commands, dry runs and Linux pseudo-terminals. They do not program devices. To build the offline archive with a prepared wheel directory, pass `--wheelhouse /path/to/wheels` to `tools/bundle.py`. The archive verification launches Python without site packages and runs a headless dry run.
+
+`commands.py` validates settings and creates argument lists. `native.py` and `project.py` read project metadata. `profiles.py` owns persistence. `runner.py` streams subprocess output and handles interruption. `serial_rx.py` provides capture for generic projects. Textual views and styles are in `app.py`, `form.py`, `dialogs.py` and `styles.tcss`.

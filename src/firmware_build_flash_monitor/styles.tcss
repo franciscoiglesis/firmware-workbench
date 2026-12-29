@@ -1,0 +1,139 @@
+$ink: #0b1420;
+$lc-panel: #132434;
+$lc-bar: #1b3346;
+$lc-field: #263f53;
+$mint: #57e4c6;
+$amber: #ffcc80;
+$muted: #a2bacf;
+$white: #e4f0fa;
+
+Screen { background: $ink; color: $white; }
+#brand { height: 1; background: $lc-bar; padding: 0 2; }
+#logo { width: auto; color: $mint; text-style: bold; }
+#board { width: 1fr; text-align: center; color: $muted; }
+#profile { width: auto; max-width: 38%; text-align: right; color: $amber; }
+#workspace { padding: 1 1 0 1; }
+#sidebar, #editor, #result { background: $lc-panel; height: 1fr; }
+#sidebar { width: 21; padding: 0 1 1 1; }
+#commands { height: 1fr; border: none; padding: 0; background: $lc-panel; scrollbar-size: 1 1; }
+#commands:focus { border: none; background-tint: $lc-panel 0%; }
+#commands > .option-list--option { padding: 0 1; }
+#commands > .option-list--option-highlighted { background: #1b5156; color: $mint; text-style: bold; }
+#commands:focus > .option-list--option-highlighted { background: $mint; color: $ink; text-style: bold; }
+#commands > .option-list--option-hover { background: $lc-field; }
+#commands > .option-list--separator { color: #375167; }
+#panes { width: 1fr; }
+#editor { margin-left: 1; width: 41; padding: 0 1; }
+#form, #overview, .body { scrollbar-size: 1 1; }
+#form { padding: 0 1; }
+#result { width: 1fr; margin-left: 1; }
+#overview { padding: 0 2 1 2; }
+#profiles { height: auto; display: none; }
+.section, .heading { height: 1; margin: 1 0; text-style: bold; color: $mint; }
+.section { color: $muted; }
+#description, #context, #inherit, #note, .muted { color: $muted; height: auto; }
+#description { margin-bottom: 1; }
+#inherit, #note, #context { margin-top: 1; }
+#diagnostics { color: $mint; }
+#preview { height: auto; max-height: 3; margin: 1 1 0 1; padding: 0 1; background: #193a43; color: $mint; }
+.field { height: 1; margin-bottom: 1; }
+.field Label { width: 14; color: $muted; }
+Input, Select, SelectCurrent { width: 1fr; padding: 0 1; height: 1; background: $lc-field; color: $white; border: none; }
+Select { padding: 0; }
+Input:focus, Select:focus SelectCurrent { background: #22565c; color: $white; }
+SelectOverlay { background: $lc-bar; color: $white; scrollbar-size: 1 1; }
+SelectOverlay > .option-list--option-highlighted { background: $mint; color: $ink; }
+Checkbox { height: 1; border: none; background: $lc-panel; margin-right: 2; padding: 0; }
+Checkbox:focus { background: $lc-field; }
+Checkbox.-on { color: $mint; }
+Checkbox > .toggle--button { background: #3b596f; color: #3b596f; }
+Checkbox.-on > .toggle--button { color: $ink; background: $mint; }
+#quiet { margin-bottom: 1; }
+#actions { height: 3; margin: 1 0; }
+.buttons { height: auto; }
+Button { content-align: center middle; min-width: 0; width: 1fr; border: none; background: $lc-field; color: $white; text-style: bold; }
+Button:hover, Button:focus { background: #365b73; text-style: bold underline; color: $white; }
+Button:disabled { background: #1c3042; color: $muted; }
+Button.primary { content-align: center middle; background: $mint; color: $ink; }
+Button.primary:focus, Button.primary:hover { background: #91f7d9; color: $ink; }
+Button.danger, #stop:enabled { background: #84404a; color: $white; }
+#stop, #save-as, #defaults { margin-left: 1; }
+#stop { max-width: 13; }
+#sidebar Button { width: 100%; margin-top: 1; }
+#pick-port, #pick-uart { width: 4; text-align: center; margin-left: 1; color: $mint; }
+#status { height: auto; max-height: 3; padding: 0 2; color: $muted; margin: 0; }
+#status.error, #exit.error, #preview.error, .warning { color: $amber; }
+#console-pane { height: 1fr; }
+#log-header { height: 1; padding-left: 1; background: $lc-bar; }
+#job-title { width: 1fr; text-style: bold; }
+#exit { width: auto; color: $mint; margin-right: 2; }
+#expand { width: 7; }
+#log { height: 1fr; margin: 1 1 0 1; background: $lc-panel; color: $white; scrollbar-size: 1 1; overflow: auto; }
+#log:focus { background-tint: $ink 25%; }
+Footer { background: $lc-bar; }
+#back, #save-as { display: none; }
+.editing #sidebar, .editing #execute, .editing #stop, .expanded #editor, .expanded #sidebar { display: none; }
+.editing #back, .editing #save-as, .editing #profiles { display: block; }
+.editing #editor { width: 1fr; margin: 0; }
+.editing #profiles .buttons { margin: 1 0; }
+.expanded #result { margin: 0; }
+
+.settings-only { display: none; }
+.editing .settings-only { display: block; }
+#actions Button { height: 3; }
+.stack #panes { layout: vertical; }
+.stack #editor { width: 1fr; height: auto; margin-bottom: 1; }
+.stack #form { height: auto; max-height: 48vh; }
+.stack #result { height: 1fr; }
+.stack #actions { height: 1; margin: 0 1 1 1; }
+.stack #actions Button, .short #actions Button { height: 1; min-height: 1; }
+.editing #preview, .expanded #preview, #context.empty { display: none; }
+.stack #context { display: none; }
+.stack #description { margin-bottom: 1; }
+.stack .field, .stack #quiet { margin-bottom: 0; }
+.stack #flags { margin: 1 0; }
+.stack.editing #panes { layout: horizontal; }
+.stack.editing #editor { width: 1fr; height: 1fr; max-height: 100%; margin: 0; }
+.stack.editing #form { height: 1fr; max-height: 100%; }
+.editing .field { margin: 0 0 1 0; }
+.dense.editing .field, .dense.editing #quiet { margin: 0; }
+.dense.editing #form .section { margin: 1 0 0 0; }
+.short #workspace { padding-top: 0; }
+.short #sidebar { padding-bottom: 0; }
+.short #status { margin: 0; max-height: 2; }
+.short .heading, .short .section { margin: 0 0 1 0; }
+.short #actions { height: 1; margin: 0; }
+.short #flags { margin: 0; }
+.short #preview { margin: 0 1; }
+.short #form .heading { margin: 0; }
+.short #description { margin-bottom: 0; }
+.short #sidebar Button { margin-top: 0; }
+.short #overview .section { margin: 1 0 0 0; }
+.short #log { margin-top: 0; }
+.small #board { display: none; }
+.small #profile { width: 1fr; }
+.small #sidebar { width: 17; padding: 0; }
+.small #editor, .small #overview, .small #form { padding: 0 1; }
+.small .field Label { width: 11; }
+.small.editing #panes { layout: vertical; }
+.small.editing #editor { height: 3fr; }
+.small.editing #result { height: 2fr; margin: 1 0 0 0; }
+ModalScreen { align: center middle; background: #040912 75%; }
+.dialog {
+    width: 70; max-width: 96%; height: auto; max-height: 95%;
+    background: $lc-panel; padding: 0 2 1 2; border: round $mint;
+}
+.dialog .body { height: auto; max-height: 55vh; }
+.dialog Button { margin-top: 1; height: 3; content-align: center middle; }
+#confirm, #accept { margin: 1 0 0 1; }
+.short.editing #form .heading, .short.editing #options-title { display: none; }
+.short.editing #form #quiet { margin-bottom: 1; }
+.dialog Input { width: 100%; margin: 1 0; }
+#ports { height: auto; max-height: 50vh; margin-bottom: 1; }
+Target, #native-target { height: auto; }
+#native-target, .native.editing .settings-only.legacy { display: none; }
+.native.editing #native-target { display: block; }
+#browse { width: 4; margin-left: 1; color: $mint; }
+#folders { height: 55vh; background: $ink; margin-top: 1; }
+#board { height: 1; }
+#profile { height: 1; }

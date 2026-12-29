@@ -1,0 +1,214 @@
+"""A shared form for the selected command and the complete profile editor."""
+
+from dataclasses import fields
+
+from rich.text import Text
+from textual import on
+from textual.app import ComposeResult
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Button, Checkbox, Input, Label, Select, Static
+
+from .commands import COMMANDS, LEVELS, RATES, SERIAL_RATES, Settings
+from .dialogs import PortPicker, ProjectPicker
+from .native import NativeProject
+from .project import serial_ports
+
+
+def choices(key: str, values: tuple[str, ...], default: str = "") -> Select:
+    options = [(value, value) for value in values]
+    if not default:
+        options.insert(0, ("Inherit", ""))
+    return Select(options, id=key, value=default, allow_blank=False, compact=True)
+
+
+class Target(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("Project type", classes="heading")
+        yield Select(
+            [("utool.py", "utool"), ("PlatformIO", "pio")],
+            id="driver",
+            allow_blank=False,
+            value="utool",
+            compact=True,
+        )
+        with Vertical(id="native-target"):
+            yield Static("Project folder", classes="section")
+            with Horizontal(classes="field"):
+                yield Input(id="project_path", placeholder="Folder or platformio.ini", compact=True)
+                yield Button("…", id="browse", tooltip="Browse for platformio.ini", compact=True)
+            yield Static("Environment", classes="section")
+            yield Select(
+                [("Select environment", "")],
+                id="environment",
+                allow_blank=False,
+                value="",
+                compact=True,
+            )
+
+    def load(self, settings: Settings):
+        self.query_one("#driver", Select).value = settings.driver
+        self.query_one("#project_path", Input).value = settings.project
+        self.update_environments(settings.environment)
+
+    @on(Input.Changed, "#project_path")
+    def folder_changed(self, event: Input.Changed):
+        if event.value == self.folder:
+            return
+        self.update_environments()
+
+    def update_environments(self, selected: str = ""):
+        self.folder = self.query_one("#project_path", Input).value
+        selector = self.query_one("#environment", Select)
+        choices = [("Select environment", "")]
+        try:
+            project = NativeProject.read(self.folder.strip())
+            choices.extend((Text(env), env) for env in project.environments)
+            selected = selected or project.default
+        except (OSError, ValueError, RuntimeError):
+            pass
+        if selected and selected not in {value for _, value in choices}:
+            choices.append((Text(f"Missing · {selected}"), selected))
+        selector.set_options(choices)
+        selector.value = selected
+
+    @on(Button.Pressed, "#browse")
+    def browse(self, event: Button.Pressed):
+        event.stop()
+
+        def choose(folder):
+            if folder:
+                self.query_one("#project_path", Input).value = folder
+                self.update_environments()
+                self.query_one("#environment").focus()
+
+        self.app.push_screen(ProjectPicker(self.folder), choose)
+
+
+class Options(VerticalScroll):
+    last_ports = ""
+    rates = RATES
+
+    def compose(self) -> ComposeResult:
+        yield Static(id="heading", classes="heading")
+        yield Static(id="description", classes="muted", markup=False)
+        yield Static("Trusted utool.py", classes="section settings-only legacy")
+        yield Input(
+            id="script",
+            compact=True,
+            classes="settings-only legacy",
+            placeholder="Path to utool.py",
+        )
+        yield Static("Programmer", classes="section settings-only")
+        with Horizontal(id="row-port", classes="field"):
+            yield Label("UPDI port", id="port-label")
+            yield Input(id="port", placeholder="/dev/ttyUSB0", compact=True)
+            yield Button("…", id="pick-port", compact=True, tooltip="Choose programmer port")
+        with Horizontal(id="row-upload_speed", classes="field"):
+            yield Label("Upload speed")
+            yield Input(id="upload_speed", placeholder="Default", compact=True)
+        yield Static("Build diagnostics", classes="section settings-only legacy")
+        with Horizontal(id="row-log_level", classes="field"):
+            yield Label("Log level")
+            yield choices("log_level", LEVELS)
+        with Horizontal(id="row-debug_baud", classes="field"):
+            yield Label("Debug baud")
+            yield choices("debug_baud", RATES)
+        yield Static("Monitor  /  UART", classes="section settings-only")
+        with Horizontal(id="row-debug_port", classes="field"):
+            yield Label("UART port")
+            yield Input(id="debug_port", placeholder="/dev/ttyUSB1", compact=True)
+            yield Button("…", id="pick-uart", compact=True, tooltip="Choose UART port")
+        with Horizontal(id="row-baud", classes="field"):
+            yield Label("Monitor baud")
+            yield choices("baud", RATES, "115200")
+        with Horizontal(id="row-duration", classes="field"):
+            yield Label("Seconds")
+            yield Input(id="duration", placeholder="0 = continuous", compact=True)
+        with Horizontal(id="row-output", classes="field"):
+            yield Label("Capture file")
+            yield Input(id="output", placeholder="New file only", compact=True)
+        yield Checkbox("Quiet · file only", id="quiet", compact=True)
+        yield Static("Command options", id="options-title", classes="section settings-only")
+        with Horizontal(id="flags", classes="field"):
+            yield Checkbox("Dry run", id="dry_run", compact=True)
+            yield Checkbox("Verbose", id="verbose", compact=True)
+        with Horizontal(id="row-topic", classes="field"):
+            yield Label("Help topic")
+            topics = [("General", "")] + [(cmd, cmd) for cmd in COMMANDS if cmd != "help"]
+            yield Select(topics, allow_blank=False, value="", id="topic", compact=True)
+        yield Static(id="context", classes="muted", markup=False)
+
+    def show_fields(self, command: str, editing: bool):
+        settings = self.read()
+        native = settings.driver == "pio"
+        spec = settings.catalog[command]
+        self.query_one("#port-label", Label).update("Upload port" if native else "UPDI port")
+        self.query_one("#port", Input).placeholder = "Project / auto" if native else "/dev/ttyUSB0"
+        keys = spec.options
+        self.query_one("#heading", Static).update("Settings" if editing else spec.title)
+        self.query_one("#description", Static).update(spec.description)
+        self.query_one("#description").display = not editing
+        for row in self.query(".field"):
+            if row.id == "flags":
+                row.display = editing or "dry_run" in keys
+            else:
+                key = row.id.removeprefix("row-")
+                if editing:
+                    row.display = key != "topic" and not (
+                        native and key in ("upload_speed", "log_level", "debug_baud")
+                    )
+                else:
+                    row.display = key in keys
+        for flag in ("quiet", "verbose"):
+            self.query_one("#" + flag).display = editing or flag in keys
+        self.scroll_home(animate=False)
+
+    def sync_rates(self, native: bool):
+        rates = SERIAL_RATES if native else RATES
+        if rates != self.rates:
+            self.rates = rates
+            baud = self.query_one("#baud", Select)
+            previous = baud.value
+            baud.set_options([(rate, rate) for rate in rates])
+            baud.value = previous if previous in rates else "115200"
+
+    def load(self, settings: Settings):
+        self.sync_rates(settings.driver == "pio")
+        self.target = self.app.query_one(Target)
+        self.target.load(settings)
+        for field in fields(settings):
+            if field.name in ("driver", "project", "environment"):
+                continue
+            self.query_one("#" + field.name).value = getattr(settings, field.name)
+
+    def read(self) -> Settings:
+        data = dict(
+            driver=self.target.query_one("#driver", Select).value,
+            project=self.target.query_one("#project_path", Input).value.strip(),
+            environment=self.target.query_one("#environment", Select).value,
+        )
+        for field in fields(Settings):
+            if field.name in data:
+                continue
+            value = self.query_one("#" + field.name).value
+            data[field.name] = value.strip() if isinstance(value, str) else value
+        return Settings(**data)
+
+    @on(Button.Pressed, "#pick-port")
+    @on(Button.Pressed, "#pick-uart")
+    def pick(self, event: Button.Pressed):
+        event.stop()
+        updi = event.button.id == "pick-port"
+        field = self.query_one("#port" if updi else "#debug_port", Input)
+        ports = serial_ports(self.last_ports)
+        if not ports:
+            self.notify("Enter a path or run List ports to refresh.", title="No adapters found")
+            field.focus()
+            return
+
+        def select(port: str | None):
+            if port:
+                field.value = port
+                field.focus()
+
+        self.app.push_screen(PortPicker("programmer port" if updi else "UART port", ports), select)

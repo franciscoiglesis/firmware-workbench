@@ -1,0 +1,183 @@
+"""Short keyboard-accessible dialogs."""
+
+from pathlib import Path
+
+from rich.text import Text
+from textual import on
+from textual.app import ComposeResult
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen
+from textual.widgets import Button, DirectoryTree, Input, OptionList, Static
+
+from .profiles import check_name
+
+
+class Confirm(ModalScreen[bool]):
+    BINDINGS = [("escape", "dismiss(False)", "Cancel")]
+
+    def __init__(self, title: str, detail: str, label: str):
+        super().__init__()
+        self.heading = title
+        self.detail = detail
+        self.label = label
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Static(self.heading, classes="warning heading", markup=False)
+            with VerticalScroll(classes="body"):
+                yield Static(self.detail, markup=False)
+            with Horizontal(classes="buttons"):
+                yield Button("Cancel", id="cancel")
+                yield Button(self.label, id="confirm", classes="danger")
+
+    def on_mount(self):
+        self.query_one("#cancel").focus()
+
+    def on_button_pressed(self, event: Button.Pressed):
+        self.dismiss(event.button.id == "confirm")
+
+
+class ProfileName(ModalScreen[str]):
+    BINDINGS = [("escape", "dismiss", "Cancel")]
+
+    def __init__(self, current: str, path: Path):
+        super().__init__()
+        self.current = current
+        self.path = path
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Static("Save profile", classes="heading")
+            yield Static("Keep the current name to update it or enter a new one to save a copy.")
+            yield Input(self.current, id="name", max_length=32, compact=True)
+            yield Static(str(self.path), id="save-path", markup=False, classes="muted")
+            with Horizontal(classes="buttons"):
+                yield Button("Cancel", id="cancel")
+                yield Button("Save", id="accept", classes="primary")
+
+    @on(Button.Pressed, "#cancel")
+    def cancel(self):
+        self.dismiss()
+
+    @on(Input.Submitted)
+    @on(Button.Pressed, "#accept")
+    def save(self):
+        name = self.query_one(Input).value.strip()
+        try:
+            check_name(name)
+        except ValueError as error:
+            self.query_one("#save-path", Static).update(str(error))
+            return
+        self.dismiss(name)
+
+
+class PortPicker(ModalScreen[str]):
+    BINDINGS = [("escape", "dismiss", "Cancel")]
+
+    def __init__(self, label: str, ports: list[str]):
+        super().__init__()
+        self.label = label
+        self.ports = ports
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Static(f"Select {self.label}", classes="heading")
+            yield OptionList(*(Text(port) for port in self.ports), id="ports")
+            yield Static(
+                "Local devices and the last port scan. You can also enter a path manually.",
+                classes="muted",
+            )
+            yield Button("Cancel", id="cancel")
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected):
+        self.dismiss(self.ports[event.option_index])
+
+    def on_button_pressed(self):
+        self.dismiss()
+
+
+GUIDE = """[b]Run a command[/b]
+Use ↑ / ↓ in Commands, then Tab to edit options. F5 runs the preview. Selecting a command never executes it. Dry run shows the underlying operations without building, writing or opening the adapter. Choose CLI help for the selected tool's reference.
+
+[b]Keyboard[/b]
+F2  Focus commands     F3  Open or close settings
+F4  Save profile      F5  Run      F6  Stop
+F7  Expand or restore the console
+Tab / Shift+Tab  Move between controls
+Enter / Space  Activate a button or choice
+Esc  Close a dialog or return to commands
+Ctrl+Q  Quit
+
+[b]Settings and profiles[/b]
+Settings apply immediately. An asterisk indicates unsaved changes. Press F4 to update a profile or save a copy under a new name. Load switches the startup profile. Defaults resets options and keeps the project. Open only trusted projects. Profiles are stored separately from the project.
+
+[b]Project type[/b]
+F3 opens the project selector. For PlatformIO, enter a folder or browse for platformio.ini and choose an environment. Upload port may be left blank to use project settings or automatic detection. The size target can build artifacts. Platform support for nobuild and size varies.
+
+Select utool.py for the original script including its board-specific diagnostic and fuse commands. Enter the path on the left.
+
+[b]Build and UPDI[/b]
+Inherit keeps LC_LOG_LEVEL or LC_DEBUG_BAUD, then platformio.ini, then build_options.hpp. Upload speed is the PC-to-programmer link. Upload HEX uses the previous build. Build + upload requires a successful build. A reset may start optical output. Review the project's service procedure first.
+
+[b]Monitor[/b]
+With utool use a separate RX adapter on Linux. PlatformIO mode can reuse the upload port for a later capture. Match the baud of the flashed image. Leave the file blank for console only. Quiet requires a new file. Relative paths start in the launch directory. F6 interrupts capture.
+
+[b]Console[/b]
+Scroll both axes with the arrow keys. New output follows the end unless you scroll up. The console keeps the most recent 5,000 lines. Use the monitor's capture file for raw bytes.
+"""
+
+
+class Guide(ModalScreen):
+    BINDINGS = [("escape", "dismiss", "Close"), ("f1", "dismiss", "Close")]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Static("Firmware workbench help", classes="heading")
+            with VerticalScroll(classes="body"):
+                yield Static(GUIDE)
+            yield Button("Close   Esc", classes="primary")
+
+    def on_button_pressed(self):
+        self.dismiss()
+
+
+class ProjectPicker(ModalScreen[str]):
+    """Browse folders and return the project directory containing the selected INI."""
+
+    BINDINGS = [("escape", "dismiss", "Cancel")]
+
+    def __init__(self, folder: str):
+        super().__init__()
+        try:
+            directory = Path(folder).expanduser().resolve() if folder else Path.home()
+        except (OSError, RuntimeError):
+            directory = Path.home()
+        self.root = directory if directory.is_dir() else directory.parent
+        if not self.root.is_dir():
+            self.root = Path.home()
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Static("Select platformio.ini", classes="heading")
+            yield Static(str(self.root), id="tree-root", markup=False, classes="muted")
+            yield DirectoryTree(self.root, id="folders")
+            with Horizontal(classes="buttons"):
+                yield Button("Parent", id="parent")
+                yield Button("Home", id="home")
+                yield Button("Cancel", id="cancel")
+
+    def on_button_pressed(self, event: Button.Pressed):
+        if event.button.id == "cancel":
+            self.dismiss()
+            return
+        self.root = self.root.parent if event.button.id == "parent" else Path.home()
+        self.query_one("#tree-root", Static).update(str(self.root))
+        tree = self.query_one(DirectoryTree)
+        tree.path = self.root
+        tree.focus()
+
+    def on_directory_tree_file_selected(self, event: DirectoryTree.FileSelected):
+        if event.path.name == "platformio.ini":
+            self.dismiss(str(event.path.parent))
+        else:
+            self.notify("Choose a platformio.ini file.", severity="warning")
