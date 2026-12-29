@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from firmware_build_flash_monitor.commands import COMMANDS, DEFAULT_SCRIPT, Settings
+from firmware_build_flash_monitor.commands import COMMANDS, Settings
 from firmware_build_flash_monitor.profiles import Profiles
 from firmware_build_flash_monitor.project import Project, serial_ports
 from firmware_build_flash_monitor.runner import Job
 
-SCRIPT = Path(os.environ.get("UTOOL_TEST_SCRIPT", DEFAULT_SCRIPT)).expanduser()
+SCRIPT = Path(os.environ.get("UTOOL_TEST_SCRIPT", "")).expanduser()
 
 
 def complete(script=__file__):
@@ -124,24 +124,29 @@ def test_profiles_and_invalid_files(tmp_path):
         Profiles.read(path)
 
 
-def test_project_and_environment_precedence(tmp_path, monkeypatch):
-    for key in ("LC_DEBUG_BAUD", "LC_LOG_LEVEL"):
-        monkeypatch.delenv(key, raising=False)
+def test_project_and_profile_precedence(tmp_path, monkeypatch):
     root = tmp_path / "firmware"
     (root / "src/config").mkdir(parents=True)
-    header = root / "src/config/build_options.hpp"
-    header.write_text("#define LC_LOG_LEVEL 0\n#define LC_DEBUG_BAUD 115200\n")
+    (root / "src/config/build_options.hpp").write_text(
+        "#define LC_LOG_LEVEL 0\n#define LC_DEBUG_BAUD 9600\n"
+    )
     ini = root / "platformio.ini"
-    ini.write_text("[env:board]\ncustom_log_level = INFO\nboard_fuses.wdtcfg = 0x00\n")
+    ini.write_text(
+        "[env:board]\ncustom_log_level = INFO\ncustom_debug_baud = 115200\nboard_fuses.wdtcfg = 0x00\n"
+    )
     original = ini.read_bytes()
-    script = str(tmp_path / "utool.py")
-    project = Project.read(script)
+    script = tmp_path / "utool.py"
+    script.touch()
+    project = Project.read(str(script))
     assert (project.level, project.baud) == ("INFO", "115200")
     assert "WDTCFG=0x00" in project.fuses
     monkeypatch.setenv("LC_LOG_LEVEL", "debug")
     monkeypatch.setenv("LC_DEBUG_BAUD", "38400")
-    current = Project.read(script)
-    assert current.level == "DEBUG" and current.baud == "38400"
+    current = Project.read(str(script))
+    assert (current.level, current.baud) == ("INFO", "115200")
+    assert current.level_source == current.baud_source == "platformio.ini"
+    profile = Settings(script=str(script), log_level="DEBUG", debug_baud="38400")
+    assert "DEBUG" in current.diagnostics(profile) and "38400" in current.diagnostics(profile)
     assert "TRACE" in current.diagnostics(complete())
     assert "19200" in current.diagnostics(complete())
     assert ini.read_bytes() == original
@@ -179,3 +184,19 @@ def test_bounded_display_for_continuous_uart_data(tmp_path):
     text = "".join(data)
     assert text.replace("\n", "") == "a" * 100000
     assert max(map(len, text.splitlines())) <= 8192
+
+
+def test_script_metadata_does_not_require_a_specific_board(tmp_path, monkeypatch):
+    root = tmp_path / "firmware"
+    root.mkdir()
+    script = tmp_path / "board.py"
+    script.touch()
+    (root / "platformio.ini").write_text("[env:demo]\nboard_fuses.boot = 0x01\n")
+    monkeypatch.setenv("LC_DEBUG_BAUD", "38400")
+    monkeypatch.setenv("LC_LOG_LEVEL", "debug")
+    project = Project.read(str(script))
+    assert not project.error
+    assert project.environment == "demo" and project.fuses == "BOOT=0x01"
+    assert not project.level and not project.baud
+    assert "script" in project.diagnostics(Settings(script=str(script)))
+    assert "optical" not in replace(complete(script), dry_run=False).plan("upload").warning

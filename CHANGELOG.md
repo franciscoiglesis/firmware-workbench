@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.2 — 2026-12-29
+
+- Start with an empty target and ports unless a saved profile or explicit command-line option supplies them. Use `--project .` to open the current PlatformIO project.
+- Remove automatic project and script discovery, including during imports and recovery from malformed profiles.
+- Show build settings from the selected profile or project configuration. Scripts resolve inherited defaults without a board-specific header or environment prefix in the console.
+- Keep programmer reset warnings applicable to different boards. Existing profiles remain unchanged.
+
 ## 1.0.0-rc.1 — 2026-12-29
 
 First local release candidate for Firmware Build · Flash · Monitor.

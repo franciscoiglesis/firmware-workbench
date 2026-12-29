@@ -2,6 +2,7 @@ import asyncio
 import os
 import sys
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from textual.widgets import Input, Select
@@ -152,8 +153,13 @@ def test_native_monitor(project, tmp_path):
 
 def test_first_launch_in_project(project, monkeypatch, tmp_path):
     monkeypatch.chdir(project)
-    profiles = Profiles.read(tmp_path / "preferences.json")
-    selected = profiles.items[profiles.active]
+
+    async def open_project():
+        app = Workbench(tmp_path / "preferences.json", project=Path.cwd())
+        async with app.run_test():
+            return app.form.read()
+
+    selected = asyncio.run(open_project())
     assert selected.driver == "pio"
     assert selected.project == str(project)
     assert selected.environment == "debug"
@@ -163,10 +169,7 @@ def test_generic_utool_environment(tmp_path):
     from firmware_build_flash_monitor.project import Project
 
     root = tmp_path / "firmware"
-    (root / "src/config").mkdir(parents=True)
-    (root / "src/config/build_options.hpp").write_text(
-        "#define LC_LOG_LEVEL 0\n#define LC_DEBUG_BAUD 9600\n"
-    )
+    root.mkdir()
     (root / "platformio.ini").write_text("[platformio]\ndefault_envs = sample\n[env:sample]\n")
     binary = root / ".pio/build/sample/firmware.hex"
     binary.parent.mkdir(parents=True)

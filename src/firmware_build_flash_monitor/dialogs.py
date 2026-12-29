@@ -116,8 +116,8 @@ F3 opens the project selector. For PlatformIO, enter a folder or browse for plat
 
 Select utool.py for the original script including its board-specific diagnostic and fuse commands. Enter the path on the left.
 
-[b]Build and UPDI[/b]
-Inherit keeps LC_LOG_LEVEL or LC_DEBUG_BAUD, then platformio.ini, then build_options.hpp. Upload speed is the PC-to-programmer link. Upload HEX uses the previous build. Build + upload requires a successful build. A reset may start optical output. Review the project's service procedure first.
+[b]Build and programming[/b]
+Inherit leaves build settings to the selected script. Upload speed is the PC-to-programmer link. Upload HEX uses the previous build. Build + upload requires a successful build. A reset may activate board outputs. Review the project's service procedure first.
 
 [b]Monitor[/b]
 With utool use a separate RX adapter on Linux. PlatformIO mode can reuse the upload port for a later capture. Match the baud of the flashed image. Leave the file blank for console only. Quiet requires a new file. Relative paths start in the launch directory. F6 interrupts capture.

@@ -7,11 +7,10 @@ import pytest
 from textual.widgets import Checkbox, Input, Select, Static
 
 from firmware_build_flash_monitor.app import Workbench
-from firmware_build_flash_monitor.commands import DEFAULT_SCRIPT
 from firmware_build_flash_monitor.dialogs import Confirm, Guide, PortPicker
 from firmware_build_flash_monitor.profiles import Profiles
 
-SCRIPT = Path(os.environ.get("UTOOL_TEST_SCRIPT", DEFAULT_SCRIPT)).expanduser()
+SCRIPT = Path(os.environ.get("UTOOL_TEST_SCRIPT", "")).expanduser()
 
 
 def screen_text(app):

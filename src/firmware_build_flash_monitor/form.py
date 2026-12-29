@@ -100,8 +100,8 @@ class Options(VerticalScroll):
         )
         yield Static("Programmer", classes="section settings-only")
         with Horizontal(id="row-port", classes="field"):
-            yield Label("UPDI port", id="port-label")
-            yield Input(id="port", placeholder="/dev/ttyUSB0", compact=True)
+            yield Label("Port", id="port-label")
+            yield Input(id="port", placeholder="Programmer port", compact=True)
             yield Button("…", id="pick-port", compact=True, tooltip="Choose programmer port")
         with Horizontal(id="row-upload_speed", classes="field"):
             yield Label("Upload speed")
@@ -116,7 +116,7 @@ class Options(VerticalScroll):
         yield Static("Monitor  /  UART", classes="section settings-only")
         with Horizontal(id="row-debug_port", classes="field"):
             yield Label("UART port")
-            yield Input(id="debug_port", placeholder="/dev/ttyUSB1", compact=True)
+            yield Input(id="debug_port", placeholder="Serial port", compact=True)
             yield Button("…", id="pick-uart", compact=True, tooltip="Choose UART port")
         with Horizontal(id="row-baud", classes="field"):
             yield Label("Monitor baud")
@@ -142,8 +142,10 @@ class Options(VerticalScroll):
         settings = self.read()
         native = settings.driver == "pio"
         spec = settings.catalog[command]
-        self.query_one("#port-label", Label).update("Upload port" if native else "UPDI port")
-        self.query_one("#port", Input).placeholder = "Project / auto" if native else "/dev/ttyUSB0"
+        self.query_one("#port-label", Label).update("Upload port" if native else "Port")
+        self.query_one("#port", Input).placeholder = (
+            "Project / auto" if native else "Programmer port"
+        )
         keys = spec.options
         self.query_one("#heading", Static).update("Settings" if editing else spec.title)
         self.query_one("#description", Static).update(spec.description)
@@ -198,8 +200,8 @@ class Options(VerticalScroll):
     @on(Button.Pressed, "#pick-uart")
     def pick(self, event: Button.Pressed):
         event.stop()
-        updi = event.button.id == "pick-port"
-        field = self.query_one("#port" if updi else "#debug_port", Input)
+        programmer = event.button.id == "pick-port"
+        field = self.query_one("#port" if programmer else "#debug_port", Input)
         ports = serial_ports(self.last_ports)
         if not ports:
             self.notify("Enter a path or run List ports to refresh.", title="No adapters found")
@@ -211,4 +213,6 @@ class Options(VerticalScroll):
                 field.value = port
                 field.focus()
 
-        self.app.push_screen(PortPicker("programmer port" if updi else "UART port", ports), select)
+        self.app.push_screen(
+            PortPicker("programmer port" if programmer else "UART port", ports), select
+        )

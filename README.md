@@ -6,18 +6,18 @@ A keyboard-driven terminal application for building firmware, uploading images a
 
 ## Local release candidate
 
-**v1.0.0-rc.1** is the first candidate for 1.0.0. The Python packages and the command report `1.0.0rc1`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
+**v1.0.0-rc.2** is the second candidate for 1.0.0. The Python packages and the command report `1.0.0rc2`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
 
-Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. The examples below start in `dist/v1.0.0-rc.1/`. Verify the files with `sha256sum --check SHA256SUMS` on Linux. In PowerShell, compare `Get-FileHash .\firmware-build-flash-monitor-1.0.0rc1-windows-x64.exe` with its entry in `SHA256SUMS`.
+Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. The examples below start in `dist/v1.0.0-rc.2/`. Verify the files with `sha256sum --check SHA256SUMS` on Linux. In PowerShell, compare `Get-FileHash .\firmware-build-flash-monitor-1.0.0rc2-windows-x64.exe` with its entry in `SHA256SUMS`.
 
 | Package | How to start |
 | --- | --- |
-| Linux x86-64 portable | Run `./firmware-build-flash-monitor-1.0.0rc1-linux-x86_64`. Use `chmod +x` on the file if needed. |
-| Arch Linux or EndeavourOS x86-64 | Install with `sudo pacman -U ./firmware-build-flash-monitor-1.0.0rc1-1-x86_64.pkg.tar.zst`. Open the application menu or run `firmware-build-flash-monitor` as a regular user. |
-| Windows x64 portable | Run `.\firmware-build-flash-monitor-1.0.0rc1-windows-x64.exe` in PowerShell. This unsigned candidate was tested with Wine. |
-| Python wheel | Run `pipx install ./firmware_build_flash_monitor-1.0.0rc1-py3-none-any.whl` and then `firmware-build-flash-monitor`. |
-| Offline ZIP | Extract `firmware-build-flash-monitor-1.0.0rc1-offline.zip`, enter the extracted directory and run `python3 start.py` or `py -3 start.py` on Windows. |
-| Source archive | Extract `firmware_build_flash_monitor-1.0.0rc1.tar.gz` and follow the [source installation](#start-from-source) steps. |
+| Linux x86-64 portable | Run `./firmware-build-flash-monitor-1.0.0rc2-linux-x86_64`. Use `chmod +x` on the file if needed. |
+| Arch Linux or EndeavourOS x86-64 | Install with `sudo pacman -U ./firmware-build-flash-monitor-1.0.0rc2-1-x86_64.pkg.tar.zst`. Open the application menu or run `firmware-build-flash-monitor` as a regular user. |
+| Windows x64 portable | Run `.\firmware-build-flash-monitor-1.0.0rc2-windows-x64.exe` in PowerShell. This unsigned candidate was tested with Wine. |
+| Python wheel | Run `pipx install ./firmware_build_flash_monitor-1.0.0rc2-py3-none-any.whl` and then `firmware-build-flash-monitor`. |
+| Offline ZIP | Extract `firmware-build-flash-monitor-1.0.0rc2-offline.zip`, enter the extracted directory and run `python3 start.py` or `py -3 start.py` on Windows. |
+| Source archive | Extract `firmware_build_flash_monitor-1.0.0rc2.tar.gz` and follow the [source installation](#start-from-source) steps. |
 
 The Linux and Windows executables include Python and the serial receiver. The Python packages and offline ZIP need Python 3.11+. The ZIP includes the dependencies and needs no pip installation. Firmware projects, PlatformIO, board packages, drivers and `utool.py` remain external.
 
@@ -52,9 +52,11 @@ Firmware tools and projects are external. Install the project's build dependenci
 2. For **PlatformIO**, type the project folder or choose **…** and open its `platformio.ini`. Pick an environment. For **utool.py**, enter the path to the original script on the left.
 3. Set the ports. The **…** buttons offer local adapters and names from the last successful **List ports** scan. You can also type a path or port manually.
 4. Enable **Dry run**. Press **F4**, enter a profile name and press Enter. Use **F3** to return.
-5. Select **Build** with the arrow keys and press **F5**. Review the preview and log. Clear **Dry run** when ready to perform the operation. Upload, cleanup and board-specific UPDI access require confirmation.
+5. Select **Build** with the arrow keys and press **F5**. Review the preview and log. Clear **Dry run** when ready to perform the operation. Upload, cleanup and board-specific programmer access require confirmation.
 
-With no saved profile, a local `platformio.ini` selects PlatformIO. Otherwise the console looks for `utool.py` in the launch directory or a single matching checkout under `~/Arduino/*/` with a sibling `firmware/platformio.ini`. If none is found, open Settings to choose a project. Startup never executes a build or probes the device.
+The first launch starts with **no project selected**. The console does not search your home directory or open projects from the launch directory. Choose a target with F3, pass `--project` or `--utool`, or use a saved profile. Run stays disabled while the target is blank. To open the current PlatformIO project explicitly, use `./run.sh --project .`.
+
+Existing profiles keep their saved paths. If an older version saved an unwanted selection, choose a new target with F3 and update the profile with F4. To test a clean start without changing saved profiles, use `--config` with a new filename.
 
 ## Controls
 
@@ -103,7 +105,7 @@ Leave the upload port empty for project settings or automatic detection. Select 
 
 ## Compatible utool.py projects
 
-Keep the original script beside its `firmware/` directory. The Python installation and offline ZIP invoke that script with the console's Python interpreter. The portable apps use an external `python3` or `python` on PATH. Activate the appropriate Python environment before starting the app if the script needs additional libraries. The script owns the environment, tool version checks, programming and verification. Use the PlatformIO backend for other environments.
+Choose a trusted script that implements the commands below. Keep it in its original project. The Python installation and offline ZIP invoke that script with the console's Python interpreter. The portable apps use an external `python3` or `python` on PATH. Activate the appropriate Python environment before starting the app if the script needs additional libraries. The script owns the environment, tool version checks, programming and verification. Use the PlatformIO backend for other environments.
 
 | Command | Script action |
 | --- | --- |
@@ -120,9 +122,9 @@ Keep the original script beside its `firmware/` directory. The Python installati
 | Clean | `clean` removes generated target files |
 | CLI help | `help` or `help COMMAND` displays the original documentation |
 
-**Build settings.** Log level accepts Inherit, OFF, INFO, DEBUG or TRACE. Debug baud is the compiled UART speed. For inherited values the reference build resolves `LC_LOG_LEVEL` and `LC_DEBUG_BAUD`, then `custom_log_level` and `custom_debug_baud` in the INI, then the header defaults. The console displays the effective values and their sources. An explicit choice uses the script's CLI flag. Upload speed controls the programmer link independently. Verbose and dry-run flags are passed only to supported commands.
+**Build settings.** Log level accepts Inherit, OFF, INFO, DEBUG or TRACE. Debug baud is the compiled UART speed. Inherit leaves the option to the script. The console can display `custom_log_level` and `custom_debug_baud` from a selected project's `firmware/platformio.ini` or a `platformio.ini` beside the script. The label `script` means the value is unknown to the console. An explicit profile value uses the script's CLI flag. Upload speed controls the programmer link independently. Verbose and dry-run flags are passed only to supported commands.
 
-**Hardware.** The script requires an explicit programmer port. Check the service procedure before connecting. Even a read-only UPDI session can reset the board and trigger automatic startup, including optical output on the reference controller. To compare the current image with device flash, diagnose before rebuilding. Fuse programming is a separate operation. These hardware-specific actions are available only through the script.
+**Hardware.** The script requires an explicit programmer port. Check the service procedure before connecting. Even read-only programmer access can reset the board and activate connected outputs. To compare the current image with device flash, diagnose before rebuilding. Fuse programming is a separate operation. These hardware-specific actions are available only through the script.
 
 ## Monitor and capture
 
@@ -143,7 +145,7 @@ The display decodes UTF-8 with replacement, filters control characters and split
 
 See [Local release preparation](docs/releasing.md) to build and verify the packages.
 
-Set `UTOOL_TEST_SCRIPT` to a trusted compatible script to run the optional integration checks outside the detected checkout. Tests use simulated commands, dry runs and Linux pseudo-terminals. They do not program devices. To build the offline archive with a prepared wheel directory, pass `--wheelhouse /path/to/wheels` to `tools/bundle.py`. The archive verification launches Python without site packages and runs a headless dry run.
+Set `UTOOL_TEST_SCRIPT` to the absolute path of a trusted compatible script to enable the optional integration checks. The tests never discover scripts automatically. Tests use simulated commands, dry runs and Linux pseudo-terminals. They do not program devices. To build the offline archive with a prepared wheel directory, pass `--wheelhouse /path/to/wheels` to `tools/bundle.py`. The archive verification launches Python without site packages and runs a headless dry run.
 
 `commands.py` validates settings and creates argument lists. `native.py` and `project.py` read project metadata. `profiles.py` owns persistence. `runner.py` streams subprocess output and handles interruption. `serial_rx.py` provides capture for generic projects. Textual views and styles are in `app.py`, `form.py`, `dialogs.py` and `styles.tcss`.
 

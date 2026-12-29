@@ -15,24 +15,6 @@ RATES = ("9600", "19200", "38400", "57600", "115200")
 SERIAL_RATES = ("1200", "2400", "4800", *RATES, "230400", "460800", "921600", "1000000", "2000000")
 
 
-def default_script() -> str:
-    current = Path.cwd() / "utool.py"
-    if current.is_file():
-        return str(current)
-    sketches = Path.home() / "Arduino"
-    matches = [
-        file
-        for file in sketches.glob("*/utool.py")
-        if (file.parent / "firmware/platformio.ini").is_file()
-    ]
-    if len(matches) == 1:
-        return str(Path("~") / matches[0].relative_to(Path.home()))
-    return str(current)
-
-
-DEFAULT_SCRIPT = default_script()
-
-
 @dataclass(frozen=True)
 class Command:
     title: str
@@ -42,10 +24,10 @@ class Command:
 
 
 BUILD = ("log_level", "debug_baud")
-UPDI = ("port", "upload_speed")
+PROGRAMMER = ("port", "upload_speed")
 UART = ("debug_port", "baud", "duration", "output", "quiet")
 FLAGS = ("verbose", "dry_run")
-RESET = "UPDI may reset the board and trigger automatic optical output."
+RESET = "Programmer access may reset the board and activate its outputs."
 COMMANDS = {
     "status": Command("Status", "Inspect tools, build identity and hashes without device access."),
     "ports": Command("List ports", "List serial adapters with PlatformIO.", ("dry_run",)),
@@ -56,19 +38,19 @@ COMMANDS = {
     "build-upload": Command(
         "Build + upload",
         "Upload only if the new build succeeds. Verification stays enabled.",
-        UPDI + BUILD + FLAGS,
+        PROGRAMMER + BUILD + FLAGS,
         "Build and write the new firmware to flash. " + RESET,
     ),
     "upload": Command(
         "Upload HEX",
         "Use the existing HEX without rebuilding. Check its identity first.",
-        UPDI + FLAGS,
+        PROGRAMMER + FLAGS,
         "Write the existing HEX, which may be out of date. " + RESET,
     ),
     "diagnose": Command(
         "Diagnose",
         "Read fuses and verify flash against the existing HEX. No writes.",
-        UPDI + ("dry_run",),
+        PROGRAMMER + ("dry_run",),
         RESET,
     ),
     "fuses": Command(
@@ -138,7 +120,7 @@ class Settings:
     driver: str = "utool"
     project: str = ""
     environment: str = ""
-    script: str = DEFAULT_SCRIPT
+    script: str = ""
     port: str = ""
     upload_speed: str = ""
     log_level: str = ""
@@ -171,7 +153,7 @@ class Settings:
             raise ValueError("Set the path to utool.py in Settings.")
         options = self.catalog[command].options if command else ()
         if self.driver == "utool" and "port" in options and not self.port.strip():
-            raise ValueError("Choose the UPDI programmer port.")
+            raise ValueError("Choose the programmer port.")
         if not command or "upload_speed" in options:
             if self.upload_speed and (
                 not self.upload_speed.isdecimal() or int(self.upload_speed) < 1
@@ -201,7 +183,7 @@ class Settings:
                 and self.debug_port
                 and same_device(self.port, self.debug_port)
             ):
-                raise ValueError("Use a separate UART adapter from the UPDI port.")
+                raise ValueError("Use a separate UART adapter from the programmer port.")
 
     def plan(self, command: str, topic: str = "") -> "Invocation":
         self.validate(command)

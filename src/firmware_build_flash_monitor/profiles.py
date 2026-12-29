@@ -6,8 +6,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .commands import Settings, default_script
-from .native import NativeProject
+from .commands import Settings
 
 
 def default_path() -> Path:
@@ -27,16 +26,7 @@ class Profiles:
 
     @classmethod
     def initial(cls) -> "Profiles":
-        script = default_script()
-        profile = Settings(script=script, debug_port=os.getenv("LC_DEBUG_PORT", ""))
-        folder = Path.cwd()
-        if (folder / "platformio.ini").is_file() or not Path(script).expanduser().is_file():
-            try:
-                environment = NativeProject.read(str(folder)).default
-            except (OSError, ValueError, RuntimeError):
-                environment = ""
-            profile = Settings(driver="pio", project=str(folder), environment=environment)
-        return cls("Default", {"Default": profile})
+        return cls("Default", {"Default": Settings(driver="pio")})
 
     @classmethod
     def read(cls, path: Path) -> "Profiles":

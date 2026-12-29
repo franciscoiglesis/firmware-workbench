@@ -83,7 +83,7 @@ class Workbench(App):
     def compose(self) -> ComposeResult:
         with Horizontal(id="brand"):
             yield Static("━●━  Firmware Build · Flash · Monitor", id="logo")
-            yield Static("utool.py", id="board")
+            yield Static(id="board")
             yield Static(id="profile", markup=False)
         with Horizontal(id="workspace"):
             with Vertical(id="sidebar"):
@@ -226,9 +226,6 @@ class Workbench(App):
     def show_project(self, settings: Settings):
         native = settings.driver == "pio"
         hint = ""
-        self.query_one("#board", Static).update(
-            f"PIO · {settings.environment or 'Select target'}" if native else "utool.py"
-        )
         if native:
             self.query_one("#diagnostics", Static).update(
                 settings.environment or "No environment selected"
@@ -252,7 +249,7 @@ class Workbench(App):
             self.query_one("#diagnostics", Static).update(project.diagnostics(settings))
             self.query_one("#inherit", Static).update(
                 project.error
-                or f"Inherited · {project.level} / {project.baud}\nProfile overrides apply to builds only."
+                or "The script resolves inherited options. Profile overrides apply to builds only."
             )
             self.query_one("#artifacts", Static).update(project.artifacts())
             self.query_one("#note", Static).update(
@@ -277,9 +274,32 @@ class Workbench(App):
         )
         self.query_one("#profile", Static).update(f"◇ {name}")
         spec = self.catalog[self.command]
-        self.query_one("#execute", Button).label = (
+        execute = self.query_one("#execute", Button)
+        execute.label = (
             "Dry run   F5" if settings.dry_run and "dry_run" in spec.options else "Run   F5"
         )
+        native = settings.driver == "pio"
+        self.query_one("#board", Static).update(
+            f"PIO · {settings.environment or 'Select target'}" if native else "utool.py"
+        )
+        target = settings.project if native else settings.script
+        execute.disabled = self.job is not None or not target
+        if not target:
+            self.query_one("#project", Static).update("No project selected")
+            for field in ("diagnostics", "inherit", "artifacts", "context", "note"):
+                self.query_one("#" + field, Static).update("")
+            prompt = "Press F3 to select a project folder or a trusted script."
+            self.query_one("#preview", Static).update(prompt)
+            self.query_one("#preview").remove_class("error")
+            if self.editing:
+                self.status(
+                    "Choose a folder with platformio.ini."
+                    if native
+                    else "Enter the path to a trusted script."
+                )
+            else:
+                self.status("F3 Settings  ·  F1 Help")
+            return
         try:
             self.show_project(settings)
             if self.editing:
@@ -460,7 +480,7 @@ class Workbench(App):
         try:
             code = await job.execute(self.write_output)
         except (OSError, ValueError) as error:
-            self.write_output(f"\nCould not run utool · {error}\n")
+            self.write_output(f"\nCould not run command · {error}\n")
         finally:
             self.job = None
 
@@ -473,7 +493,6 @@ class Workbench(App):
             and "--dry-run" not in job.plan.args
         ):
             self.form.last_ports = "\n".join(self.console_log.lines)
-        self.query_one("#execute").disabled = False
         self.query_one("#stop").disabled = True
         state = "Stopped" if job.stopping else ("Failed" if code is None else f"Exit {code}")
         label = self.query_one("#exit", Static)
