@@ -4,15 +4,26 @@ A keyboard-driven terminal application for building firmware, uploading images a
 
 ![Command menu, upload form, command preview and console with the previous help output](docs/workspace.png)
 
-## Start
+## Local release candidate
 
-Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. Python 3.11 or newer is required.
+**v1.0.0-rc.1** is the first candidate for 1.0.0. The Python packages and the command report `1.0.0rc1`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
 
-**Offline archive.** Extract `firmware-build-flash-monitor-0.1.0-offline.zip`, enter the extracted folder and run the following command. No pip or network connection is needed to open the console.
+Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. The examples below start in `dist/v1.0.0-rc.1/`. Verify the files with `sha256sum --check SHA256SUMS` on Linux. In PowerShell, compare `Get-FileHash .\firmware-build-flash-monitor-1.0.0rc1-windows-x64.exe` with its entry in `SHA256SUMS`.
 
-```sh
-python3 start.py
-```
+| Package | How to start |
+| --- | --- |
+| Linux x86-64 portable | Run `./firmware-build-flash-monitor-1.0.0rc1-linux-x86_64`. Use `chmod +x` on the file if needed. |
+| Arch Linux or EndeavourOS x86-64 | Install with `sudo pacman -U ./firmware-build-flash-monitor-1.0.0rc1-1-x86_64.pkg.tar.zst`. Open the application menu or run `firmware-build-flash-monitor` as a regular user. |
+| Windows x64 portable | Run `.\firmware-build-flash-monitor-1.0.0rc1-windows-x64.exe` in PowerShell. This unsigned candidate was tested with Wine. |
+| Python wheel | Run `pipx install ./firmware_build_flash_monitor-1.0.0rc1-py3-none-any.whl` and then `firmware-build-flash-monitor`. |
+| Offline ZIP | Extract `firmware-build-flash-monitor-1.0.0rc1-offline.zip`, enter the extracted directory and run `python3 start.py` or `py -3 start.py` on Windows. |
+| Source archive | Extract `firmware_build_flash_monitor-1.0.0rc1.tar.gz` and follow the [source installation](#start-from-source) steps. |
+
+The Linux and Windows executables include Python and the serial receiver. The Python packages and offline ZIP need Python 3.11+. The ZIP includes the dependencies and needs no pip installation. Firmware projects, PlatformIO, board packages, drivers and `utool.py` remain external.
+
+Use `--version` to identify the running package. Use `--self-test` to exercise the interface, a simulated build and serial receiver help without opening a port. Portable builds also support `--licenses`. To try the candidate with separate settings, add `--config ./trial.json` when launching the console.
+
+## Start from source
 
 **Prepared source checkout.** With the local virtual environment in place, run the launcher from any directory.
 
@@ -92,7 +103,7 @@ Leave the upload port empty for project settings or automatic detection. Select 
 
 ## Compatible utool.py projects
 
-Keep the original script beside its `firmware/` directory. This backend invokes that script using the console's Python interpreter. The script owns the environment, tool version checks, programming and verification. Use the PlatformIO backend for other environments.
+Keep the original script beside its `firmware/` directory. The Python installation and offline ZIP invoke that script with the console's Python interpreter. The portable apps use an external `python3` or `python` on PATH. Activate the appropriate Python environment before starting the app if the script needs additional libraries. The script owns the environment, tool version checks, programming and verification. Use the PlatformIO backend for other environments.
 
 | Command | Script action |
 | --- | --- |
@@ -124,16 +135,18 @@ The display decodes UTF-8 with replacement, filters control characters and split
 ## Development and verification
 
 ```sh
-.venv/bin/python -m pip install -e '.[dev]' hatchling
+.venv/bin/python -m pip install -c requirements-runtime.txt -e '.[dev]'
 .venv/bin/ruff check src tests tools
 .venv/bin/ruff format --check src tests tools
 .venv/bin/python -m pytest -q
-.venv/bin/hatchling build
-.venv/bin/python tools/bundle.py
-.venv/bin/python tools/verify_bundle.py
-(cd dist && sha256sum -c SHA256SUMS)
 ```
+
+See [Local release preparation](docs/releasing.md) to build and verify the packages.
 
 Set `UTOOL_TEST_SCRIPT` to a trusted compatible script to run the optional integration checks outside the detected checkout. Tests use simulated commands, dry runs and Linux pseudo-terminals. They do not program devices. To build the offline archive with a prepared wheel directory, pass `--wheelhouse /path/to/wheels` to `tools/bundle.py`. The archive verification launches Python without site packages and runs a headless dry run.
 
 `commands.py` validates settings and creates argument lists. `native.py` and `project.py` read project metadata. `profiles.py` owns persistence. `runner.py` streams subprocess output and handles interruption. `serial_rx.py` provides capture for generic projects. Textual views and styles are in `app.py`, `form.py`, `dialogs.py` and `styles.tcss`.
+
+## License
+
+[Apache-2.0](LICENSE). The [tool inventory](docs/tools.md) describes bundled dependencies and their notices.

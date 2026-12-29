@@ -1,0 +1,25 @@
+# Wrap the locally built executable without stripping its embedded Python archive.
+pkgname=firmware-build-flash-monitor
+_root="$(realpath "$startdir/../..")"
+pkgver=$(python -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["project"]["version"])' "$_root/pyproject.toml")
+pkgrel=1
+pkgdesc='Build, flash and monitor firmware from the terminal'
+arch=('x86_64')
+license=('Apache-2.0')
+depends=('glibc' 'zlib')
+optdepends=('python: run external utool.py scripts')
+options=('!strip' '!debug')
+_binary="$_root/dist/portable/$pkgname-$pkgver-linux-x86_64"
+
+check() {
+    [[ "$("$_binary" --version)" == "$pkgname $pkgver" ]] || return 1
+    "$_binary" --self-test
+}
+
+package() {
+    install -Dm755 "$_binary" "$pkgdir/usr/bin/$pkgname"
+    install -Dm644 "$startdir/$pkgname.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
+    install -Dm644 "$_root/tools/portable/icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$pkgname.svg"
+    install -Dm644 "$_root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 "$_root/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

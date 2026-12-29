@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Firmware Build · Flash · Monitor
+Comment=Build firmware, upload images and capture serial output
+Exec=firmware-build-flash-monitor
+Icon=firmware-build-flash-monitor
+Terminal=true
+Categories=Development;Electronics;

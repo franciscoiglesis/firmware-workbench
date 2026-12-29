@@ -1,6 +1,6 @@
 # Tool inventory
 
-This snapshot records the Linux x86-64 verification environment for version 0.1.0. Projects choose their own platforms and tools. The offline archive contains the console and the Python packages in [requirements-runtime.txt](../requirements-runtime.txt). It requires a local Python 3.11+ interpreter.
+This inventory distinguishes the bundled Python libraries from the external tools observed on the reference Linux x86-64 workstation. Projects choose their own platforms and tools. The offline archive contains the console and the Python packages in [requirements-runtime.txt](../requirements-runtime.txt). It requires a local Python 3.11+ interpreter.
 
 ## Included runtime
 
@@ -17,7 +17,7 @@ This snapshot records the Linux x86-64 verification environment for version 0.1.
 | Pygments | 2.21.1 |
 | typing_extensions | 4.16.0 |
 
-Dependency metadata and license files are under `packages/*.dist-info/` in the extracted archive.
+Dependency metadata and license files are under `packages/*.dist-info/` in the extracted archive. The [pySerial license](licenses/pyserial-3.5.txt) comes from the 3.5 source distribution because the wheel omits it. Portable executables print bundled notices with `--licenses`.
 
 ## External firmware tools
 
@@ -45,4 +45,4 @@ Use **Packages** in PlatformIO mode or **Status** in script mode to inspect the 
 
 ## Development tools
 
-The verification run used hatchling 1.33.0, pip 26.2.2 for packaging, pytest 9.2.0 and Ruff 0.17.8.
+The local candidate uses Hatchling for Python packages and PyInstaller 6.22.3 with CPython 3.13.18 for the portable applications. See the [release guide](releasing.md) for the packaging steps and platform checks.

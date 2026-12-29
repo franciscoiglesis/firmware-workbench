@@ -1,6 +1,24 @@
-.venv/
+# Private instructions, configuration and serial captures
+/AGENTS.md
+.agents/
+.aws/
+.codex/
+.env
+.env.*
+*.pem
+*.key
+/profiles.json
+*.raw
+*.log
+
+# Python and local build products
+.venv*/
 dist/
+build/
+*.egg-info/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
-*.pyc
+*.py[cod]
+*.whl
+.DS_Store

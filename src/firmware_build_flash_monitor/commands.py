@@ -3,6 +3,7 @@
 import math
 import os
 import shlex
+import shutil
 import sys
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -294,7 +295,14 @@ class Invocation:
     def argv(self) -> list[str]:
         if self.cwd is not None:
             return [str(self.script), *self.args]
-        return [sys.executable, "-u", str(self.script), *self.args]
+        python = sys.executable
+        if getattr(sys, "frozen", False):
+            if self.native_command:
+                return [sys.executable, "--serial-rx", *self.args]
+            python = shutil.which("python3") or shutil.which("python")
+            if not python:
+                raise ValueError("Install Python 3 on PATH to run utool.py.")
+        return [python, "-u", str(self.script), *self.args]
 
     @property
     def preview(self) -> str:
