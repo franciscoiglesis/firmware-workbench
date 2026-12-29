@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -69,6 +70,8 @@ def restore(path: Path, labels: dict) -> bytes:
     ):
         raise ValueError("Invalid or damaged backup.")
     value = data.pop("data", None)
+    if data.get("version") == 1 and labels.get("version") == 2:
+        raise ValueError("Legacy AVR backup has no recorded origin. Create a fresh device backup.")
     if data != labels or not isinstance(value, str):
         raise ValueError("The backup does not match this device and memory.")
     raw = base64.b64decode(value, validate=True)
@@ -108,8 +111,16 @@ class Device:
         )
         return f"{self.project.root.name} · {self.settings.environment} · {self.target.summary(self.settings.port)}{region}"
 
+    @property
+    def simulated(self):
+        return (
+            self.settings.dry_run
+            or isinstance(self.adapter, Avr)
+            and self.target.protocol.lower() == "dryrun"
+        )
+
     def labels(self, memory, identity):
-        return dict(
+        labels = dict(
             version=1,
             identity=identity,
             mcu=self.target.mcu.lower(),
@@ -118,6 +129,10 @@ class Device:
             size=self.adapter.sizes[memory],
             address=getattr(self.adapter, "address", 0),
         )
+
+        if isinstance(self.adapter, Avr):
+            labels.update(version=2, origin="simulator" if self.simulated else "device")
+        return labels
 
     def prepare(self, request: Request) -> str | Change:
         action = request.operation
@@ -132,6 +147,8 @@ class Device:
                 raise ValueError("Choose a .fwb backup path.")
             if action.startswith("backup-") and os.path.lexists(path):
                 raise FileExistsError("Backup exists. Choose a new file.")
+            if action.startswith("restore-") and not path.is_file():
+                raise ValueError("Choose an existing .fwb backup.")
         if action == "verify":
             suffix = path.suffix.lower()
             if (
@@ -140,19 +157,46 @@ class Device:
                 or not 0 < path.stat().st_size <= 32 * 1024 * 1024
             ):
                 raise ValueError("Choose a non-empty .hex or .bin firmware image.")
+            if suffix == ".hex" and not isinstance(self.adapter, Avr):
+                raise ValueError("Choose a raw .bin file for this flash region.")
+            image = path.read_bytes()
+            if suffix == ".hex":
+                validate_hex(image)
+        if action in ("write-fuse", "edit-eeprom"):
+            try:
+                value = request.value.strip()
+                data = bytes.fromhex(value[2:] if value.lower().startswith("0x") else value)
+            except ValueError as error:
+                raise ValueError("Use hex byte pairs such as 01 FE.") from error
+            if action == "write-fuse":
+                memory = request.address.strip().lower()
+                if not re.fullmatch(r"[lhe]?fuse[0-9]*", memory) or len(data) != 1:
+                    raise ValueError("Enter a fuse name and one hex byte.")
+            else:
+                address = request.address.strip().lower()
+                if not re.fullmatch(r"(?:0x[0-9a-f]+|[0-9]+)", address) or not 1 <= len(data) <= 64:
+                    raise ValueError(
+                        "EEPROM edit out of range. Enter a decimal or 0x offset and 1–64 bytes."
+                    )
+                offset = int(address, 16 if address.startswith("0x") else 10)
         if self.settings.dry_run:
             return f"Dry run · {self.label}\n{OPERATIONS[action]} · {request.path}\nNo device access or file writes."
         identity = self.adapter.identify()
         if action == "identify":
             return f"{self.label}\nDevice ID · {identity}"
         if action == "verify":
-            data = path.read_bytes()
-            if suffix == ".hex":
-                validate_hex(data)
-            if suffix == ".bin" and len(data) > self.adapter.sizes.get("flash", 0):
+            if not image or path.read_bytes() != image:
+                raise ValueError(
+                    "Image is empty or changed during identification. Review it again."
+                )
+            capacity = self.adapter.sizes.get("flash", 0)
+            if capacity <= 0:
+                raise ValueError("Unknown flash capacity.")
+            compared = validate_hex(image, capacity) if suffix == ".hex" else len(image)
+            if compared > capacity:
                 raise ValueError("Firmware is larger than the selected flash region.")
-            self.adapter.verify(data, suffix)
-            return f"Flash verified · {path.name}\nSHA-256 {checksum(data)}"
+            self.adapter.verify(image, suffix)
+            return f"Flash verified · {path.name} · {compared:,} bytes compared\nSHA-256 {checksum(image)}"
         if action == "read-fuses":
             if not self.adapter.masks:
                 raise ValueError("No readable fuse bytes in the part definition.")
@@ -161,7 +205,6 @@ class Device:
                 for name, mask in self.adapter.masks.items()
             )
         if action == "write-fuse":
-            memory = request.address.strip().lower()
             if memory not in self.adapter.masks:
                 raise ValueError("Unknown fuse. Inspect the fuse names for this MCU first.")
         else:
@@ -169,7 +212,7 @@ class Device:
         original = self.adapter.read(memory)
         if action == "read-eeprom":
             return "\n".join(
-                f"{i:04X}  {original[i : i + 16].hex(' ').upper()}"
+                f"0x{i:04X}  {original[i : i + 16].hex(' ').upper()}"
                 for i in range(0, len(original), 16)
             )
         if action.startswith("backup-"):
@@ -183,21 +226,14 @@ class Device:
             if memory == "flash":
                 detail += "\nReplaces the selected flash region. A chip erase may also clear EEPROM and lock bits."
         else:
-            try:
-                data = bytes.fromhex(request.value.removeprefix("0x"))
-            except ValueError as error:
-                raise ValueError("Use hex byte pairs such as 01 FE.") from error
             if action == "write-fuse":
-                if len(data) != 1:
-                    raise ValueError("Enter one fuse byte.")
                 mask = self.adapter.masks[memory]
                 if (original[0] ^ data[0]) & ~mask:
                     raise ValueError(f"Cannot change reserved bits. Mask 0x{mask:02X}.")
                 payload = data
                 detail = f"{memory} · {original.hex()} → {payload.hex()}\nChanging clock, reset or programming pins can disable access."
             else:
-                offset = int(request.address, 0)
-                if not 1 <= len(data) <= 64 or offset < 0 or offset + len(data) > len(original):
+                if offset + len(data) > len(original):
                     raise ValueError("EEPROM edit out of range. Enter 1–64 bytes inside memory.")
                 end = offset + len(data)
                 payload = original[:offset] + data + original[end:]
@@ -208,8 +244,13 @@ class Device:
 
     def commit(self, change: Change) -> str:
         current = NativeProject.read(self.settings.project)
-        if current.target(self.settings.environment) != self.target:
+        if current != self.project or current.target(self.settings.environment) != self.target:
             raise ValueError("Target changed after review. Reopen the device panel.")
+        operation = (
+            "restore-" + change.memory if change.memory in ("flash", "eeprom") else "write-fuse"
+        )
+        if problem := self.adapter.reason(operation):
+            raise ValueError(problem)
         if self.settings.dry_run or self.adapter.identify() != change.identity:
             raise ValueError("Device identity changed. Write cancelled.")
         if self.adapter.read(change.memory) != change.original:

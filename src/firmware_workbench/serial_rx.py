@@ -12,6 +12,35 @@ from threading import Thread
 import serial
 
 
+class MonitorPort(serial.Serial):
+    """Save POSIX settings on the very descriptor pySerial opens, without a second reset."""
+
+    previous = None
+
+    def _reconfigure_port(self, *args, **kwargs):
+        if os.name == "posix" and self.previous is None:
+            import termios
+
+            try:
+                self.previous = termios.tcgetattr(self.fd)
+            except termios.error as error:
+                raise serial.SerialException(str(error)) from error
+        super()._reconfigure_port(*args, **kwargs)
+
+    def close(self):
+        try:
+            if os.name == "posix" and self.is_open and self.previous is not None:
+                import termios
+
+                try:
+                    termios.tcsetattr(self.fd, termios.TCSANOW, self.previous)
+                except termios.error as error:
+                    print(f"Could not restore UART settings: {error}", file=sys.stderr)
+                self.previous = None
+        finally:
+            super().close()
+
+
 def read_input(pending: Queue) -> None:
     try:
         while data := os.read(sys.stdin.fileno(), 4096):
@@ -31,12 +60,14 @@ def main() -> int:
     args = parser.parse_args()
     try:
         with ExitStack() as stack:
-            output = stack.enter_context(args.output.open("xb")) if args.output else None
-            port = serial.Serial(baudrate=args.baud, timeout=0.05, write_timeout=2, exclusive=True)
+            if args.output and os.path.lexists(args.output):
+                raise FileExistsError("Capture already exists. Choose a new output file.")
+            port = MonitorPort(baudrate=args.baud, timeout=0.05, write_timeout=2, exclusive=True)
             port.port = args.debug_port
             port.dtr = port.rts = False
             port.open()
             stack.callback(port.close)
+            output = stack.enter_context(args.output.open("xb")) if args.output else None
             pending = Queue(16)
             if sys.stdin is not None and not sys.stdin.isatty():
                 Thread(target=read_input, args=(pending,), daemon=True).start()

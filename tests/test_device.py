@@ -32,6 +32,7 @@ def test_device_menu_no_silent_access(board, tmp_path, monkeypatch):
             assert not app.job and not app.has_output
             assert "image" in str(app.query_one("#status", Static).content).lower()
             assert not (tmp_path / "history.jsonl").exists()
+            assert not (tmp_path / "prefs.json.history.jsonl").exists()
 
     asyncio.run(scenario())
 
@@ -57,7 +58,9 @@ def test_simulated_avr_transaction_in_tui(board, tmp_path):
             await pilot.press("escape")
 
     asyncio.run(scenario())
-    assert "read-fuses" in (tmp_path / "history.jsonl").read_text()
+    history = (tmp_path / "prefs.json.history.jsonl").read_text()
+    assert "read-fuses" in history
+    assert '"simulated": true' in history
 
 
 def test_avrdude_simulator_memory_and_fuse_guards(board, tmp_path):

@@ -8,31 +8,54 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-def options(config: ConfigParser, environment: str) -> dict[str, str]:
-    seen = set()
+def multi_values(value: str) -> list[str]:
+    parts = value.split("\n" if "\n" in value else ", ")
+    return [item.strip() for item in parts if item.strip()]
+
+
+def section_options(config: ConfigParser, name: str) -> dict[str, str]:
+    """Later parents override earlier parents. Local values take precedence."""
+    resolved = {}
+    visiting = set()
 
     def section(key: str) -> dict[str, str]:
-        if key in seen or not config.has_section(key):
+        if key in visiting:
+            raise ValueError(f"PlatformIO inheritance cycle at [{key}].")
+        if key in resolved:
+            return resolved[key]
+        if not config.has_section(key):
             return {}
-        seen.add(key)
+        visiting.add(key)
         values = dict(config[key])
         inherited = {}
-        for parent in re.split(r"[,\s]+", values.get("extends", "")):
+        for parent in multi_values(values.get("extends", "")):
             inherited.update(section(parent))
-        return inherited | values
+        visiting.remove(key)
+        resolved[key] = inherited | values
+        return resolved[key]
 
-    result = section("env") | section("env:" + environment)
+    if name.startswith("env:"):
+        return section("env") | section(name)
+    return section(name)
+
+
+def options(config: ConfigParser, environment: str) -> dict[str, str]:
+    result = section_options(config, "env:" + environment)
+    if port := os.getenv("PLATFORMIO_UPLOAD_PORT"):
+        result["upload_port"] = port
+    if flags := os.getenv("PLATFORMIO_UPLOAD_FLAGS"):
+        result["upload_flags"] = result.get("upload_flags", "") + "\n" + flags
 
     def expand(match):
         key = match[1]
-        if key == "PIOENV":
+        if key in ("PIOENV", "this.__env__"):
             return environment
         group, _, field = key.partition(".")
         if group == "this":
             return result.get(field, match[0])
         if group == "sysenv":
-            return match[0]
-        return config.get(group, field, fallback=match[0])
+            return os.getenv(field, match[0])
+        return section_options(config, group).get(field, match[0])
 
     for key, value in result.items():
         for _ in range(8):
@@ -54,10 +77,13 @@ def manifest(root: Path, config: ConfigParser, platform: str, board: str) -> dic
     if not re.fullmatch(r"[\w.+-]+", board):
         return {}
     core = Path(os.getenv("PLATFORMIO_CORE_DIR") or Path.home() / ".platformio")
-    local = config.get("platformio", "boards_dir", fallback="boards")
+    local = os.getenv("PLATFORMIO_BOARDS_DIR") or section_options(config, "platformio").get(
+        "boards_dir", "boards"
+    )
     folders = [root / local, core / "boards"]
     if re.fullmatch(r"[\w-]+", platform):
-        folders.append(core / "platforms" / platform / "boards")
+        platforms = Path(os.getenv("PLATFORMIO_PLATFORMS_DIR") or core / "platforms")
+        folders.append(platforms / platform / "boards")
     for folder in folders:
         try:
             data = json.loads((folder / (board + ".json")).read_text(encoding="utf-8"))
@@ -136,7 +162,9 @@ class TargetInfo:
             ),
             number(values.get("custom_fwbench_address")),
             number(values.get("custom_fwbench_length")),
-            number(values.get("custom_fwbench_chip_id")),
+            (number(values["custom_fwbench_chip_id"]) or -1)
+            if "custom_fwbench_chip_id" in values
+            else 0,
         )
 
     def summary(self, port: str = "") -> str:
@@ -150,8 +178,16 @@ class TargetInfo:
         )
         return " · ".join(filter(None, fields))
 
+    @property
+    def chip_problem(self) -> str:
+        if self.platform == "ststm32" and self.chip_id < 0:
+            return "Invalid custom_fwbench_chip_id. Enter a positive STM32 product ID."
+        return ""
+
     def blocked(self, command: str) -> str:
         if command in ("upload", "build-upload"):
+            if self.chip_problem:
+                return self.chip_problem
             if self.platform == "native":
                 return "Host environment · select a hardware environment to upload."
             if not self.board and not self.protocol and not self.custom:

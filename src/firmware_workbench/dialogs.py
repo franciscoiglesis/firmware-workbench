@@ -197,9 +197,14 @@ class ProjectPicker(ModalScreen[str]):
 class Transmit(ModalScreen[bytes]):
     BINDINGS = [("escape", "dismiss", "Cancel")]
 
+    def __init__(self, port: str):
+        super().__init__()
+        self.port = port
+
     def compose(self):
         with Vertical(classes="dialog"):
             yield Static("Send to serial port", classes="heading")
+            yield Static(self.port, markup=False)
             yield Select(
                 [("UTF-8 + LF", "line"), ("UTF-8", "text"), ("Hex bytes", "hex")],
                 value="line",

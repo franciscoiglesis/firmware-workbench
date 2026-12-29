@@ -7,6 +7,7 @@ import re
 import signal
 import sys
 from collections.abc import Callable
+from contextlib import suppress
 
 from .operations import Invocation
 
@@ -29,6 +30,7 @@ class Job:
         self.plan = plan
         self.process: asyncio.subprocess.Process | None = None
         self.stopping = False
+        self.reader: asyncio.Task | None = None
 
     async def execute(self, display: Callable[[str], None]) -> int:
         if self.plan.simulate:
@@ -48,31 +50,39 @@ class Job:
             start_new_session=os.name == "posix",
         )
         assert process.stdout is not None
-        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        column = 0
+        self.reader = asyncio.create_task(self.stream(process.stdout, display))
         try:
             if self.stopping:
                 await self.stop()
-            while data := await process.stdout.read(8192):
-                text = CONTROL.sub("�", ANSI.sub("", decoder.decode(data)))
-                # A raw adapter may never send a newline. Bound the size of each log row.
-                lines = []
-                for part in text.splitlines(keepends=True):
-                    while len(part) + column > 8192:
-                        cut = 8192 - column
-                        lines.append(part[:cut] + "\n")
-                        part = part[cut:]
-                        column = 0
-                    lines.append(part)
-                    column = 0 if part.endswith(("\n", "\r")) else column + len(part)
-                display("".join(lines))
-                await asyncio.sleep(0)
-            if tail := decoder.decode(b"", final=True):
-                display(tail)
+            await self.reader
             return await process.wait()
+        except asyncio.CancelledError:
+            if self.stopping and self.reader.cancelled():
+                return process.returncode if process.returncode is not None else 130
+            raise
         finally:
-            if process.returncode is None:
+            if process.returncode is None and not self.stopping:
                 await self.stop()
+
+    async def stream(self, output: asyncio.StreamReader, display: Callable[[str], None]):
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        column = 0
+        while data := await output.read(8192):
+            text = CONTROL.sub("�", ANSI.sub("", decoder.decode(data)))
+            # A raw adapter may never send a newline. Bound the size of each log row.
+            lines = []
+            for part in text.splitlines(keepends=True):
+                while len(part) + column > 8192:
+                    cut = 8192 - column
+                    lines.append(part[:cut] + "\n")
+                    part = part[cut:]
+                    column = 0
+                lines.append(part)
+                column = 0 if part.endswith(("\n", "\r")) else column + len(part)
+            display("".join(lines))
+            await asyncio.sleep(0)
+        if tail := decoder.decode(b"", final=True):
+            display(tail)
 
     async def send(self, data: bytes) -> None:
         if not self.process or self.stopping or not self.process.stdin:
@@ -83,21 +93,29 @@ class Job:
     async def stop(self) -> None:
         self.stopping = True
         process = self.process
-        if process is None or process.returncode is not None:
+        if process is None or self.reader is None:
             return
-        try:
-            if os.name == "posix":
-                # Ctrl-C semantics let the child unwind the UART context and restore termios.
-                os.killpg(process.pid, signal.SIGINT)
-            else:
-                process.terminate()
-            try:
-                await asyncio.wait_for(process.wait(), timeout=3)
-            except TimeoutError:
+        if process.returncode is not None and self.reader.done():
+            return
+
+        # A child may own the output pipe after the group leader has exited.
+        def interrupt(force):
+            with suppress(ProcessLookupError):
                 if os.name == "posix":
-                    os.killpg(process.pid, signal.SIGKILL)
-                else:
-                    process.kill()
-                await process.wait()
-        except ProcessLookupError:
-            pass
+                    os.killpg(process.pid, signal.SIGKILL if force else signal.SIGINT)
+                elif process.returncode is None:
+                    process.kill() if force else process.terminate()
+
+        interrupt(False)
+        waiter = asyncio.create_task(process.wait())
+        try:
+            _, pending = await asyncio.wait((waiter, self.reader), timeout=3)
+            if pending:
+                interrupt(True)
+                # Detached processes can keep the pipe open beyond the group's lifetime.
+                await asyncio.wait(pending, timeout=0.5)
+                if not self.reader.done():
+                    self.reader.cancel()
+        finally:
+            if not waiter.done():
+                waiter.cancel()

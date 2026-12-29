@@ -25,7 +25,7 @@ from .history import History, history, record, reports
 from .native import NativeProject
 from .operations import Invocation
 from .preflight import Upload
-from .profiles import Profiles, default_path
+from .profiles import Profiles, default_path, local_project
 from .runner import Job
 
 
@@ -65,9 +65,12 @@ class Workbench(App):
     ):
         super().__init__()
         self.path = config or default_path()
-        self.history_path = self.path.with_name(
-            "history.jsonl" if self.path.name != "history.jsonl" else "activity.jsonl"
+        journal = (
+            "history.jsonl"
+            if self.path.name == "profiles.json"
+            else self.path.name + ".history.jsonl"
         )
+        self.history_path = self.path.parent / journal if self.path.name else self.path
         self.reports = reports(self.history_path)
         self.load_error = ""
         detect_project = script is None and project is None
@@ -88,6 +91,12 @@ class Workbench(App):
             )
             self.profiles = self.profiles.select(target, exact=bool(environment))
         self.initial = self.profiles.current
+        self.review_fallback = bool(
+            detect_project
+            and self.initial.target
+            and Path("platformio.ini").is_file()
+            and local_project() is None
+        )
         self.drafts = {}
         self.last = self.initial
         self.catalog = self.initial.catalog
@@ -203,6 +212,24 @@ class Workbench(App):
                     "OK",
                 )
             )
+        elif self.review_fallback:
+            self.push_screen(
+                Confirm(
+                    "Open previous profile?",
+                    "The local platformio.ini could not be resolved. Check the saved target before continuing."
+                    f"\n\n{self.initial.target}\n{self.initial.environment}\nCancel opens an empty session.",
+                    "Open",
+                ),
+                self.accept_previous,
+            )
+
+    def accept_previous(self, accepted):
+        if not accepted:
+            self.initial = self.last = Settings()
+            self.profiles = replace(self.profiles, session=self.initial)
+            self.form.load(self.initial)
+            self.update_catalog()
+            self.show_view()
 
     def on_resize(self, event):
         self.set_class(event.size.width < 110, "stack")
@@ -567,6 +594,8 @@ class Workbench(App):
             upload = None
             if plan.cwd and plan.command in ("upload", "build-upload") and not plan.simulate:
                 upload = Upload.inspect(self.form.read(), plan.command)
+                if upload.plan != plan:
+                    raise ValueError("Upload command changed. Review the target and try again.")
         except (ValueError, OSError, RuntimeError) as error:
             self.status(str(error), True)
             return
@@ -576,7 +605,7 @@ class Workbench(App):
                 target = f"Project · {plan.cwd.name}\n{plan.cwd}"
                 if upload:
                     target += "\n" + upload.summary
-                if plan.command in ("upload", "build-upload") and not self.form.read().port:
+                if upload and not upload.device.adapter.port:
                     target += "\nUpload port · project setting or automatic detection"
             detail = f"{plan.warning}\n\n{target}\n$ {plan.preview}"
             if plan.command == "fuses":
@@ -592,6 +621,9 @@ class Workbench(App):
         if self.job:
             return
         self.job = Job(plan)
+        if plan.native_command == "monitor" and not plan.simulate:
+            for field in self.form.query("Input, Select, Button, Checkbox"):
+                field.disabled = True
         self.has_output = True
         self.query_one("#execute").disabled = True
         self.query_one("#stop").disabled = False
@@ -617,6 +649,9 @@ class Workbench(App):
             self.write_output(f"\nCould not run command · {error}\n")
         finally:
             self.job = None
+            if job.plan.native_command == "monitor" and self.is_running:
+                for field in self.form.query("Input, Select, Button, Checkbox"):
+                    field.disabled = False
 
         if not self.is_running:
             return
@@ -678,7 +713,10 @@ class Workbench(App):
                 except (OSError, RuntimeError) as error:
                     self.status(f"Cannot send · {error}", True)
 
-        self.push_screen(Transmit(), send)
+        port = next(
+            arg.split("=", 1)[1] for arg in job.plan.args if arg.startswith("--debug-port=")
+        )
+        self.push_screen(Transmit(port), send)
 
     def action_stop(self):
         job = self.job

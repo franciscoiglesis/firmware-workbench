@@ -54,6 +54,7 @@ def test_native_plan(project, monkeypatch):
             "-v",
             "-t",
             "nobuild",
+            "--disable-auto-clean",
             "-t",
             "upload",
             "--upload-port=/dev/tty USB0",

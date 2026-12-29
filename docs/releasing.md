@@ -1,13 +1,13 @@
 # Local release preparation
 
-Keep the version in `pyproject.toml` in Python distribution format. Use `1.0.0rc5` for Git tag `v1.0.0-rc.5`. Build in a clean checkout and use a fresh output directory for each candidate. Keep release files and private configuration out of Git.
+Keep the version in `pyproject.toml` in Python distribution format. Use `1.0.0rc6` for Git tag `v1.0.0-rc.6`. Build in a clean checkout and use a fresh output directory for each candidate. Keep release files and private configuration out of Git.
 
 ## Python and offline packages
 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.0.0-rc.5
+out=dist/v1.0.0-rc.6
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -25,9 +25,9 @@ Use a separate environment on each target architecture. This example uses uv wit
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_workbench-1.0.0rc5-py3-none-any.whl" \
+  --with "$out/firmware_workbench-1.0.0rc6-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-workbench-1.0.0rc5-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-workbench-1.0.0rc6-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
@@ -63,18 +63,22 @@ Save a profile with test ports for one project. Launch from another valid projec
 
 Review the diff, commit the tested source and annotate the candidate locally. Keep the stable version, tag and GitHub publication separate until the candidate has been accepted. For a stable build, update the version, classifier, examples and changelog, then rebuild and repeat the checks. Never relabel candidate binaries as stable.
 
-## RC5 validation matrix
+## RC6 validation matrix
 
-With PlatformIO Core 6.2.0 the following environments compiled locally using F5. The F9 reports were checked against the output for each build.
+On Linux x86-64 the 197 tests passed on CPython 3.11.18 and 3.14.10 with no skips. The suite includes the 73 cases from the RC5 review and additional boundary cases in `tests/test_review.py` and `tests/test_safeguards.py`. PlatformIO Core 6.2.0 compiled the following environments locally using F5. The F9 reports and F10 events were checked for each build.
 
 | Platform | Board | Protocol | Test |
 | --- | --- | --- | --- |
 | atmelavr 5.3.0 | uno | usbasp | ATmega328P minimal build |
 | atmelavr 5.3.0 | megaatmega2560 | wiring | ATmega2560 minimal build |
-| atmelmegaavr | ATtiny3217 | jtag2updi | ATtiny3217 minimal build |
+| atmelmegaavr 1.10.0 | ATtiny3217 | jtag2updi | ATtiny3217 minimal build with a project upload target |
 | ststm32 20.1.0 | bluepill_f103c8 | stlink | STM32F103C8T6 bare-metal build |
 | espressif32 6.10.0 | esp32dev | esptool | Arduino build |
 
-Recreate each environment with the platform, board and upload_protocol above. The ESP32 example uses framework = arduino with empty setup and loop functions. The other examples use a main function with an infinite loop. For the bare-metal ARM example also provide the C runtime exit hook. No application is uploaded. Compare RAM and Flash in F9 with the toolchain report and check the resulting event in F10.
+Recreate each environment in a disposable project with the platform, board and `upload_protocol` above. Disconnect programmers and boards. The ESP32 example uses `framework = arduino` with empty `setup` and `loop` functions. The other examples use a `main` function with an infinite loop. Provide the C runtime `_exit` hook only for the bare-metal ARM example.
+
+In the ATtiny3217 test environment only, set `targets = upload`. Select **Build**, check that the preview requests `-t buildprog` and abort if it does not. Run the build from the console. A bare `pio run` in this fixture would request an upload. The scheduler regression tests intercept the dispatch, and the local build check allowed only the expected compile command. Compare RAM and Flash in F9 with the toolchain report and check the resulting event in F10.
 
 AVRDUDE 8.3 dryrun covered simulated AVR signatures, Flash verification, backup and restoration, EEPROM editing and fuse guards. Serial tests use Linux pseudo-terminals. ESP32, ST-Link and pymcuprog device interactions use controlled test doubles. These checks do not qualify physical hardware. Test the relevant adapter and exact board independently before a production rollout.
+
+F6 process-group cancellation was exercised on Linux, including a child that held the output stream open after the parent exited. On Windows the console terminates the direct process and bounds the wait for output. Check child processes on native Windows and test macOS on its target architectures before distributing those builds.

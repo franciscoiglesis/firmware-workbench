@@ -6,18 +6,20 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ## Local release candidate
 
-**v1.0.0-rc.5** is the fifth candidate for 1.0.0. The Python packages and the command report `1.0.0rc5`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
+**v1.0.0-rc.6** is the sixth candidate for 1.0.0. The Python packages and the command report `1.0.0rc6`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
 
-Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. The examples below start in `dist/v1.0.0-rc.5/`. Verify the files with `sha256sum --check SHA256SUMS` on Linux. In PowerShell, compare `Get-FileHash .\firmware-workbench-1.0.0rc5-windows-x64.exe` with its entry in `SHA256SUMS`.
+**Upgrading from RC5** — Make a fresh AVR backup with RC6 before working on a device. Earlier AVR backups lack the origin required for restore. See [backup compatibility](docs/devices.md#backups-and-write-review).
+
+Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. The examples below start in `dist/v1.0.0-rc.6/`. Verify the files with `sha256sum --check SHA256SUMS` on Linux. In PowerShell, compare `Get-FileHash .\firmware-workbench-1.0.0rc6-windows-x64.exe` with its entry in `SHA256SUMS`.
 
 | Package | How to start |
 | --- | --- |
-| Linux x86-64 portable | Run `./firmware-workbench-1.0.0rc5-linux-x86_64`. Use `chmod +x` on the file if needed. |
-| Arch Linux or EndeavourOS x86-64 | Install with `sudo pacman -U ./firmware-workbench-1.0.0rc5-1-x86_64.pkg.tar.zst`. Open the application menu or run `firmware-workbench` as a regular user. |
-| Windows x64 portable | Run `.\firmware-workbench-1.0.0rc5-windows-x64.exe` in PowerShell. This unsigned candidate was tested with Wine. |
-| Python wheel | Run `pipx install ./firmware_workbench-1.0.0rc5-py3-none-any.whl` and then `firmware-workbench`. |
-| Offline ZIP | Extract `firmware-workbench-1.0.0rc5-offline.zip`, enter the extracted directory and run `python3 start.py` or `py -3 start.py` on Windows. |
-| Source archive | Extract `firmware_workbench-1.0.0rc5.tar.gz` and follow the [source installation](#start-from-source) steps. |
+| Linux x86-64 portable | Run `./firmware-workbench-1.0.0rc6-linux-x86_64`. Use `chmod +x` on the file if needed. |
+| Arch Linux or EndeavourOS x86-64 | Install with `sudo pacman -U ./firmware-workbench-1.0.0rc6-1-x86_64.pkg.tar.zst`. Open the application menu or run `firmware-workbench` as a regular user. |
+| Windows x64 portable | Run `.\firmware-workbench-1.0.0rc6-windows-x64.exe` in PowerShell. This unsigned candidate was tested with Wine. |
+| Python wheel | Run `pipx install ./firmware_workbench-1.0.0rc6-py3-none-any.whl` and then `firmware-workbench`. |
+| Offline ZIP | Extract `firmware-workbench-1.0.0rc6-offline.zip`, enter the extracted directory and run `python3 start.py` or `py -3 start.py` on Windows. |
+| Source archive | Extract `firmware_workbench-1.0.0rc6.tar.gz` and follow the [source installation](#start-from-source) steps. |
 
 The Linux and Windows executables include Python and the serial monitor. The Python packages and offline ZIP need Python 3.11+. The ZIP includes the dependencies and needs no pip installation. Firmware projects, PlatformIO, board packages, drivers, device tools and optional scripts remain external.
 
@@ -43,7 +45,9 @@ The installed commands `fwbench` and `firmware-workbench` open the same TUI. Por
 3. Otherwise the last active profile supplies the target.
 4. Without any of these, the console opens empty with Run disabled.
 
-The parser looks for named `[env:name]` sections, including local `extra_configs`. A single environment or a valid default is selected automatically. Use **F3** when several choices remain. Opening a project does not start a build or probe a device. Only open trusted projects. Build scripts and custom upload commands can execute arbitrary project code.
+The parser looks for named `[env:name]` sections, including nested `extra_configs`. A single environment or a single valid default is selected automatically. Use **F3** when several choices remain. If the local INI cannot be resolved, the console asks before reopening a saved target. Press Esc to start empty. Selecting a linked `platformio.ini` uses the folder containing the link.
+
+Opening a project does not start a build or probe a device. Only open trusted projects. Build scripts and custom upload commands can execute arbitrary project code.
 
 Check the header before using hardware. The project, environment, MCU, clock, protocol and port appear when available. Board metadata comes from the INI file, common settings, inherited sections and local board manifests. Unknown or computed values can be missing. Complex PlatformIO expressions and scripts may change these at build time.
 
@@ -64,13 +68,15 @@ Check the header before using hardware. The project, environment, MCU, clock, pr
 | Ctrl+T | Send a line, plain text or hex bytes during a serial session |
 | Ctrl+Q | Quit after handling active jobs and unsaved edits |
 
-Start with **Build** and **Dry run** to inspect the command without invoking the toolchain. Turn off Dry run to compile. **Build + upload** uses the project's upload target. **Upload only** uses `nobuild` with `upload` and requires an existing image. The project must support the requested targets. **Size report** may build files. **Clean** deletes build outputs after confirmation.
+Start with **Build** and **Dry run** to inspect the command without invoking the toolchain. Turn off Dry run to compile. When the environment defines [default targets](https://docs.platformio.org/en/latest/projectconf/sections/env/options/build/targets.html), **Build** explicitly requests `buildprog` to avoid an inherited upload. **Build + upload** uses the project's upload target. **Upload only** requires an existing image, combines `nobuild` and `upload` and disables automatic cleanup. See [upload checks](docs/devices.md#before-an-upload). The project must support the requested targets. **Size report** may build files. **Clean** deletes build outputs after confirmation.
 
 ## Profiles and migration
 
 Profiles are saved under `$XDG_CONFIG_HOME/firmware-workbench/profiles.json`, defaulting to `~/.config/firmware-workbench/profiles.json`. A new installation reads the former `firmware-build-flash-monitor` profile store if the new store does not exist. The first save or explicit load writes to the new location. Malformed profile stores are preserved and block saving until repaired. Use `--config PATH` to isolate preferences. Profiles are plain text.
 
 A matching active profile restores preferences. A different target starts a clean session. Explicit environment selection and changes in F3 can restore a unique profile for that exact project and environment. Choose among ambiguous profiles with **Load**. Switching environments keeps edits in memory. An asterisk marks unsaved changes. Save each changed environment before quitting. F4 in a new session asks for a name and confirms before replacing an existing profile. Relative target paths become absolute when saved.
+
+A saved profile with ports and no environment requires you to choose an environment before using it. Concurrent saves preserve changes to other profiles. If another session changed the same profile, reopen it or save your edits under a different name. Hidden `.lock` files beside profiles and history coordinate access across sessions.
 
 ## Device tools
 
@@ -82,13 +88,15 @@ Read access can reset a target. Confirm the project, wiring and service procedur
 
 ## Build outputs and activity
 
-F9 inspects HEX, ELF, BIN and MAP files in the selected environment's build folder. Use the arrows to inspect a file's path, SHA-256 and starting bytes. The memory display prefers PlatformIO's report from a successful build for the current ELF. Without it, allocated ELF sections provide an estimate. Linker layouts, partitions, reserved memory and runtime allocation can affect actual usage.
+F9 inspects HEX, ELF, BIN and MAP files in the selected environment's build folder. Use the arrows to inspect a file's path, SHA-256 and starting bytes. Reopen F9 to refresh the list after a clean or rebuild. The memory display uses PlatformIO's report when the ELF path and SHA-256 match a successful build. Otherwise allocated ELF sections provide an estimate. Linker layouts, partitions, reserved memory and runtime allocation can affect actual usage.
 
-F10 shows up to 200 local build and device events with timestamps, target paths, environments, results and durations. The journal is `history.jsonl` beside the profile store. Raw logs, EEPROM bytes and serial payloads are excluded. Keep this directory private.
+F10 shows up to 200 local build and device events with timestamps, target paths, environments, results and durations. The default `profiles.json` store uses `history.jsonl` in the same directory. Other filenames get their own journal, for example `--config trial.json` uses `trial.json.history.jsonl`. The console preserves unrecognized files and reports a history error. Raw logs, EEPROM bytes and serial payloads are excluded. Keep this directory private.
 
 ## Serial monitor
 
 Select **Serial monitor** and enter a port and baud rate. The monitor uses 8N1. Set seconds to zero for continuous capture. **Hex display** changes the view while the optional capture file receives the original bytes. Choose an unused filename. A relative path starts in the launch directory. **Quiet** requires a capture file. Ctrl+T sends UTF-8 with LF, UTF-8 without a terminator, or hex pairs such as `01 FF 00`. Sending is explicit. Only received bytes go to the capture file. F6 stops the session.
+
+The native monitor locks connection settings while active. Ctrl+T shows the actual destination. Stop the session before changing ports. A failed port open leaves the capture name available. On POSIX systems, the monitor restores the previous terminal settings on a normal close or a graceful F6 stop.
 
 ## Optional scripts
 
@@ -100,9 +108,9 @@ Use `fwbench --script /path/to/tool.py` or choose **External script** in F3. The
 .venv/bin/python -m pip install -c requirements-runtime.txt -e '.[dev]'
 .venv/bin/ruff check src tests tools
 .venv/bin/ruff format --check src tests tools
-.venv/bin/python -m pytest -q -rs
+PATH="$PWD/.venv/bin:$PATH" .venv/bin/python -m pytest -q -rs
 ```
 
-The full Linux test suite uses pseudo-terminals, an optional trusted script via `UTOOL_TEST_SCRIPT` and AVRDUDE 8.3's `dryrun` simulator. Additional transport tests use controlled tool responses. See [release preparation](docs/releasing.md) and [tools](docs/tools.md).
+The full Linux test suite uses pseudo-terminals, an optional trusted script via `UTOOL_TEST_SCRIPT` and AVRDUDE 8.3's `dryrun` simulator. Put `.venv/bin` on PATH for the PlatformIO Core 6.2.0 scheduler tests. The tests intercept the scheduler before dispatch to a programmer. Other transport tests use controlled tool responses. See [release preparation](docs/releasing.md) and [tools](docs/tools.md).
 
 The Textual interface delegates process creation to `runner.py`, project metadata to `native.py` and `targets.py`, and command planning to the adapters. `devices.py` coordinates read, review, backup and write operations. `artifacts.py` and `history.py` handle local reports. The application is licensed under [Apache-2.0](LICENSE).

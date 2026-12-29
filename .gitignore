@@ -11,6 +11,9 @@
 *.raw
 *.fwb
 history.jsonl
+*.history.jsonl
+.*.json.lock
+.*.jsonl.lock
 *.log
 
 # Python and local build products

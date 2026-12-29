@@ -4,6 +4,7 @@ from pathlib import Path
 
 from ..native import NativeProject
 from ..operations import FLAGS, UART, Command, Invocation
+from ..targets import options
 
 COMMANDS = {
     "status": Command(
@@ -70,10 +71,14 @@ def plan(settings, command: str, topic: str) -> "Invocation":
             args.append("-v")
         if command in ("upload", "build-upload"):
             if command == "upload":
-                args += ["-t", "nobuild"]
+                args += ["-t", "nobuild", "--disable-auto-clean"]
             args += ["-t", "upload"]
-            if settings.port:
-                args.append(f"--upload-port={settings.port}")
+            port = settings.port or project.target(settings.environment).port
+            if port:
+                args.append(f"--upload-port={port}")
+        elif command == "build" and options(project.config, settings.environment).get("targets"):
+            # Bare pio run executes inherited targets, including upload or erase.
+            args += ["-t", "buildprog"]
         elif command in ("clean", "report"):
             args += ["-t", "size" if command == "report" else "clean"]
     return Invocation(

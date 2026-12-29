@@ -47,6 +47,11 @@ class Avr(Adapter):
             return "This connection supports identification and application verification only."
         if protocol in USB and self.port and not re.fullmatch("usb(:[A-Za-z0-9_-]+)?", self.port):
             return "Use an empty port or a USB programmer selector."
+        if self.signature:
+            if operation.endswith("-eeprom") and "eeprom" not in self.sizes:
+                return "No EEPROM in this AVR part definition."
+            if operation in ("write-fuse", "read-fuses") and not self.masks:
+                return "No fuse bytes in this AVR part definition."
         return ""
 
     def describe(self):

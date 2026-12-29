@@ -66,12 +66,10 @@ class Esp(FlashRegion):
         )
         chip = re.search(r"Chip (?:type:|is)\s*([\w-]+)", answer, re.I)
         mac = re.search(r"MAC:\s*((?:[\da-f]{2}:){5}[\da-f]{2})", answer, re.I)
-        if (
-            not mac
-            or not chip
-            or chip[1].lower().replace("-", "").split("_")[0]
-            != self.target.mcu.lower().replace("-", "")
-        ):
+        model = chip[1].lower().replace("-", "").split("_")[0] if chip else ""
+        if re.fullmatch(r"esp32(?:[ds]0wd(?:q6|r2)?(?:v3)?|u4wdh|pico(?:d4|v3|v302))", model):
+            model = "esp32"
+        if not mac or model != self.target.mcu.lower().replace("-", ""):
             raise ValueError(
                 "Unexpected ESP chip or missing MAC. Check board_build.mcu and the port."
             )
@@ -89,7 +87,25 @@ class StLink(FlashRegion):
     start = 0x08000000
     limit = 0x08400000
 
+    def whole_sectors(self):
+        """Only permit known MCU, product ID and flash density combinations."""
+        mcu = self.target.mcu.lower()
+        start = self.address - self.start
+        end = start + self.sizes["flash"]
+        if self.target.chip_id == 0x410 and re.fullmatch(r"stm32f103[crvt][8b]\w*", mcu):
+            # Medium density F103 uses 1 KiB pages. The region also requires 4 KiB alignment.
+            capacity = 64 if mcu[10] == "8" else 128
+            return 0 <= start < end <= capacity * 1024 and not (start % 1024 or end % 1024)
+        if self.target.chip_id == 0x413 and re.fullmatch(r"stm32f407[vzi][eg]\w*", mcu):
+            capacity = 512 if mcu[10] == "e" else 1024
+            # RM0090, single-bank F407. Four 16 KiB sectors, one 64 KiB, then 128 KiB.
+            boundaries = {0, 16, 32, 48, 64, *range(128, capacity + 1, 128)}
+            return start < end and all(n in {k * 1024 for k in boundaries} for n in (start, end))
+        return False
+
     def reason(self, operation):
+        if problem := self.target.chip_problem:
+            return problem
         if issue := super().reason(operation):
             return issue
         if operation != "identify":
@@ -97,6 +113,8 @@ class StLink(FlashRegion):
                 return "Set custom_fwbench_chip_id to the expected STM32 device ID first."
             if not shutil.which("st-flash"):
                 return "Install st-flash to transfer images."
+            if operation == "restore-flash" and not self.whole_sectors():
+                return "Restore requires a known STM32 layout and complete erase sectors."
         return ""
 
     def identify(self):

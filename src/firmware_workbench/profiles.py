@@ -4,10 +4,10 @@ import json
 import os
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from .commands import Settings
 from .native import NativeProject
+from .storage import locked, replace_text
 
 
 def default_path() -> Path:
@@ -113,20 +113,19 @@ class Profiles:
                 settings = replace(settings, project=absolute)
             else:
                 settings = replace(settings, script=absolute)
-        result = Profiles(name, {**self.items, name: settings})
-        data = {
-            "version": 1,
-            "active": name,
-            "profiles": {key: asdict(value) for key, value in result.items.items()},
-        }
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as tmp:
-            temporary = Path(tmp.name)
-            try:
-                json.dump(data, tmp, indent=2, ensure_ascii=False)
-                tmp.write("\n")
-                tmp.close()
-                temporary.replace(path)
-            finally:
-                temporary.unlink(missing_ok=True)
+        with locked(path):
+            items = self.items
+            if path.exists():
+                items = Profiles.read(path, detect_project=False).items
+                if items.get(name) != self.items.get(name) and items.get(name) != settings:
+                    raise ValueError(
+                        "Profile changed in another session. Reopen or save under a new name."
+                    )
+            result = Profiles(name, {**items, name: settings})
+            data = {
+                "version": 1,
+                "active": name,
+                "profiles": {key: asdict(value) for key, value in result.items.items()},
+            }
+            replace_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         return result

@@ -61,8 +61,10 @@ def image_key(files):
     elf = next((f for f in files if f.name == "firmware.elf"), None)
     if not elf:
         return ""
-    stat = elf.stat()
-    return f"{elf}:{stat.st_size}:{stat.st_mtime_ns}"
+    try:
+        return f"{elf}:{digest(elf)}"
+    except OSError:
+        return ""
 
 
 def build_report(files, lines):
@@ -108,12 +110,23 @@ class Artifacts(ModalScreen):
         self.reports = reports
 
     def compose(self):
+        visible = []
+        rows = []
+        for path in self.files:
+            try:
+                size = path.stat().st_size
+            except OSError:
+                continue
+            visible.append(path)
+            rows.append(Text(f"{path.name}    {size:,} B"))
+        missing = len(visible) != len(self.files)
+        self.files = visible
         with Vertical(classes="dialog wide"):
             yield Static("Build files · Esc to close", classes="heading")
             yield Static(usage(self.files, self.target, self.reports), markup=False)
-            yield OptionList(
-                *(Text(f"{f.name}    {f.stat().st_size:,} B") for f in self.files), id="files"
-            )
+            if missing:
+                yield Static("Build files changed. Reopen F9 to refresh.", classes="warning")
+            yield OptionList(*rows, id="files")
             yield Static(
                 "No artifacts found. Build the selected environment first.",
                 id="file-detail",
@@ -137,9 +150,11 @@ class Artifacts(ModalScreen):
         self.query_one("#file-detail", Static).update(detail)
 
 
-def validate_hex(data: bytes):
-    """Check Intel HEX record boundaries, lengths, checksums and final EOF."""
-    payload = end = False
+def validate_hex(data: bytes, capacity: int = 0) -> int:
+    """Count non-overlapping data bytes at their absolute Intel HEX addresses."""
+    end = False
+    base = 0
+    ranges = []
     for line in data.splitlines():
         try:
             row = bytes.fromhex(line[1:].decode("ascii"))
@@ -148,6 +163,7 @@ def validate_hex(data: bytes):
         if (
             end
             or not line.startswith(b":")
+            or len(line) != 1 + 2 * len(row)
             or len(row) < 5
             or len(row) != row[0] + 5
             or sum(row) % 256
@@ -156,19 +172,33 @@ def validate_hex(data: bytes):
             raise ValueError("Invalid Intel HEX length, type or checksum.")
         kind = row[3]
         if kind == 0:
-            payload |= row[0] > 0
+            start = base + int.from_bytes(row[1:3], "big")
+            stop = start + row[0]
+            if stop > (capacity or 1 << 32):
+                raise ValueError("Intel HEX data outside the selected flash region.")
+            if row[0]:
+                ranges.append((start, stop))
         elif row[1:3] != b"\x00\x00" or row[0] != {1: 0, 2: 2, 3: 4, 4: 2, 5: 4}[kind]:
             raise ValueError("Invalid Intel HEX address record.")
+        elif kind in (2, 4):
+            base = int.from_bytes(row[4:6], "big") << (4 if kind == 2 else 16)
         end = kind == 1
-    if not end or not payload:
+    if not end or not ranges:
         raise ValueError("Intel HEX is empty or missing its end record.")
+    previous = total = 0
+    for start, stop in sorted(ranges):
+        if start < previous:
+            raise ValueError("Overlapping Intel HEX addresses.")
+        total += stop - start
+        previous = stop
+    return total
 
 
-def image_hashes(files: list[Path]) -> dict[Path, str]:
+def image_hashes(files: list[Path], capacity: int = 0) -> dict[Path, str]:
     candidates = [
         path
         for path in files
-        if path.suffix in (".hex", ".bin", ".elf")
+        if path.suffix.lower() in (".hex", ".bin", ".elf")
         and path.stem.lower()
         not in {"partitions", "bootloader", "boot_app0", "otadata", "metadata"}
     ]
@@ -179,15 +209,24 @@ def image_hashes(files: list[Path]) -> dict[Path, str]:
             "No unambiguous firmware image found. Build the selected environment first."
         )
     result = {}
-    for path in candidates:
+    # Partition tables and other companion images can be uploaded alongside the application.
+    for path in files:
+        suffix = path.suffix.lower()
+        if suffix not in (".hex", ".bin", ".elf"):
+            continue
         size = path.stat().st_size
         if not size:
             raise ValueError(f"Empty firmware image · {path.name}")
-        if path.suffix == ".hex":
+        if suffix == ".hex":
             if size > 32 * 1024 * 1024:
                 raise ValueError("HEX image exceeds the 32 MiB inspection limit.")
-            validate_hex(path.read_bytes())
-        if path.suffix == ".elf":
+            data = path.read_bytes()
+            validate_hex(data, capacity)
+            result[path] = hashlib.sha256(data).hexdigest()
+            continue
+        if suffix == ".bin" and capacity and size > capacity:
+            raise ValueError("Firmware is larger than flash.")
+        if suffix == ".elf":
             memory(path)
         result[path] = digest(path)
     return result

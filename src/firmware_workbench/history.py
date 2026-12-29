@@ -3,11 +3,12 @@
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Static
+
+from .storage import locked, replace_text
 
 
 def record(
@@ -20,7 +21,6 @@ def record(
     simulated: bool,
     report=None,
 ):
-    path.parent.mkdir(parents=True, exist_ok=True)
     entry = dict(
         time=datetime.now(UTC).isoformat(timespec="seconds"),
         project=project,
@@ -31,16 +31,32 @@ def record(
         simulated=simulated,
         report=report,
     )
-    lines = path.read_text(encoding="utf-8").splitlines()[-199:] if path.is_file() else []
-    lines.append(json.dumps(entry))
-    with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as file:
-        tmp = Path(file.name)
-        try:
-            file.write("\n".join(lines) + "\n")
-            file.close()
-            tmp.replace(path)
-        finally:
-            tmp.unlink(missing_ok=True)
+    with locked(path):
+        lines = []
+        if path.exists() or path.is_symlink():
+            try:
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError
+                lines = path.read_text(encoding="utf-8").splitlines()
+                if not lines:
+                    raise ValueError
+                for line in lines:
+                    old = json.loads(line)
+                    if (
+                        not isinstance(old, dict)
+                        or old.keys() != entry.keys()
+                        or not isinstance(old["simulated"], bool)
+                        or not isinstance(old["seconds"], (int, float))
+                        or any(
+                            not isinstance(old[k], str)
+                            for k in ("project", "environment", "command", "result", "time")
+                        )
+                    ):
+                        raise ValueError
+            except (ValueError, RecursionError) as error:
+                raise ValueError(f"Unrecognized history file preserved · {path}") from error
+        lines.append(json.dumps(entry))
+        replace_text(path, "\n".join(lines[-200:]) + "\n")
 
 
 def reports(path: Path) -> dict[str, str]:

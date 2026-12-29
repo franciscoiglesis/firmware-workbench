@@ -50,7 +50,9 @@ class Target(Vertical):
     def load(self, settings: Settings):
         self.query_one("#driver", Select).value = settings.driver
         self.query_one("#project_path", Input).value = settings.project
-        self.update_environments(settings.environment)
+        self.update_environments(
+            settings.environment, auto=not (settings.port or settings.debug_port)
+        )
 
     @on(Input.Changed, "#project_path")
     def folder_changed(self, event: Input.Changed):
@@ -58,14 +60,15 @@ class Target(Vertical):
             return
         self.update_environments()
 
-    def update_environments(self, selected: str = ""):
+    def update_environments(self, selected: str = "", *, auto: bool = True):
         self.folder = self.query_one("#project_path", Input).value
         selector = self.query_one("#environment", Select)
         choices = [("Select environment", "")]
         try:
             project = NativeProject.read(self.folder.strip())
             choices.extend((Text(env), env) for env in project.environments)
-            selected = selected or project.default
+            if auto:
+                selected = selected or project.default
         except (OSError, ValueError, RuntimeError):
             pass
         if selected and selected not in {value for _, value in choices}:

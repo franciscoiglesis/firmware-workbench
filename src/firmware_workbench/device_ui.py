@@ -187,7 +187,7 @@ class DevicePanel(ModalScreen):
                     request.operation,
                     state,
                     monotonic() - start,
-                    settings.dry_run,
+                    self.device.simulated,
                 )
             except (OSError, ValueError) as error:
                 self.notify(str(error), title="History unavailable", markup=False)

@@ -25,6 +25,11 @@ def invoke(args: list[str], folder: Path | None = None) -> bytes:
     if result.returncode:
         detail = (result.stderr or result.stdout).decode(errors="replace").strip()
         raise ValueError(f"{Path(args[0]).name} exited {result.returncode} · {detail[-800:]}")
+    # AVRDUDE may exit successfully even when no input mapped to flash.
+    if any(":v:" in item for item in args) and re.search(
+        rb"warning:|error:|verifying 0 bytes", result.stderr, re.I
+    ):
+        raise ValueError(result.stderr.decode(errors="replace").strip()[-800:])
     return result.stdout
 
 
@@ -49,7 +54,7 @@ class Adapter:
         if self.serial and (
             not self.port
             or self.port.startswith("-")
-            or any(x in self.port for x in ("*", "?", "$", "://", "net:"))
+            or any(x in self.port for x in ("*", "?", "[", "]", "$", "://", "net:"))
         ):
             return "Select a specific local programmer port in F3."
         if operation != "identify":
@@ -66,7 +71,7 @@ class Adapter:
         raise ValueError("This memory cannot be written with this adapter.")
 
     def verify(self, data: bytes, suffix: str):
-        if suffix != ".bin" or self.read("flash")[: len(data)] != data:
+        if not data or suffix != ".bin" or self.read("flash")[: len(data)] != data:
             raise ValueError("Flash verification failed. Check the binary and address.")
 
 

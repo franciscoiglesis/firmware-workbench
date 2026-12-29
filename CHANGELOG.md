@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-rc.6 — 2026-12-29
+
+- Prevent inherited PlatformIO upload targets from running during Build. Use a consistent port for review, identification and upload.
+- Resolve nested project settings and active build directories. Preserve and recheck reviewed upload files, including partition images. Warn about custom commands and scripts.
+- Check Intel HEX addresses, overlap and capacity. Reject changed images and AVRDUDE verification warnings. Report the number of bytes compared.
+- Require complete erase sectors and a recognized STM32 layout for direct restore. Validate configured product IDs and recognize classic ESP32 package names.
+- Record AVR device or simulator origin in version 2 backups. Restore requires matching origin. Create fresh AVR backups after upgrading from RC5.
+- Check EEPROM and fuse availability and inputs, including dry-run syntax and decimal offsets with leading zeros.
+- Ask before reopening a saved target when the local INI is invalid. Keep port settings tied to the selected environment. Protect concurrent saves and isolate custom profile histories.
+- Show the active UART when sending, preserve capture names on failed opens and restore POSIX terminal settings. Stop lingering POSIX job groups.
+- Handle disappearing artifacts and match memory reports by ELF content. Add regression tests for all 26 findings from the RC5 review.
+
 ## 1.0.0-rc.5 — 2026-12-29
 
 - Rename the project to Firmware Workbench. Install `fwbench` or `firmware-workbench`. Read earlier profiles without changing the old store.

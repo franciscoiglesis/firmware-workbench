@@ -33,6 +33,8 @@ def main() -> int:
         return 0
     if args.environment and args.project is None:
         parser.error("--environment requires --project")
+    if args.config is not None and args.config.expanduser().is_dir():
+        parser.error("--config requires a JSON file path, not a directory.")
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         parser.error("An interactive terminal is required.")
     from .app import Workbench
