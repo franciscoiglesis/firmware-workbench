@@ -7,6 +7,7 @@ import pytest
 from textual.widgets import Checkbox, Input, Select, Static
 
 from firmware_build_flash_monitor.app import Workbench
+from firmware_build_flash_monitor.commands import Settings
 from firmware_build_flash_monitor.dialogs import Confirm, Guide, PortPicker
 from firmware_build_flash_monitor.profiles import Profiles
 
@@ -205,5 +206,80 @@ def test_neutral_console_title(tmp_path):
                 " ".join(header.split())
                 == f"━●━ Firmware Build · Flash · Monitor {context} ◇ Default"
             )
+
+    asyncio.run(scenario())
+
+
+def test_header_tracks_project_in_settings_and_console(tmp_path):
+    first = tmp_path / "Board [A]"
+    first.mkdir()
+    ini = first / "platformio.ini"
+    ini.write_text("[env:demo]\n")
+    second = tmp_path / "Board B"
+    second.mkdir()
+    (second / "platformio.ini").write_text("[env:other]\n")
+
+    async def scenario():
+        app = Workbench(tmp_path / "config.json", project=ini)
+        async with app.run_test(size=(120, 32)) as pilot:
+            header = screen_text(app).splitlines()[0]
+            assert "Board [A]" in header and "demo" in header
+            assert not app.dirty()
+            await pilot.resize_terminal(80, 24)
+            await pilot.press("f3")
+            app.query_one("#project_path", Input).value = str(second)
+            await pilot.pause()
+            header = screen_text(app).splitlines()[0]
+            assert "Board B" in header and "other" in header and "Board [A]" not in header
+            assert app.dirty()
+            app.query_one("#dry_run", Checkbox).value = True
+            await pilot.press("f3", "f5")
+            await app.workers.wait_for_complete()
+            await pilot.press("f7")
+            await pilot.resize_terminal(64, 24)
+            await pilot.pause()
+            assert app.expanded and "Board B" in screen_text(app).splitlines()[0]
+
+    asyncio.run(scenario())
+
+
+def test_local_session_protects_saved_profile(tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
+    tool = tmp_path / "Previous" / "utool.py"
+    tool.parent.mkdir()
+    tool.touch()
+    saved = Settings(script=str(tool), port="COM7")
+    Profiles.initial().save(path, "Bench", saved)
+    before = path.read_bytes()
+    current = tmp_path / "Local"
+    current.mkdir()
+    (current / "platformio.ini").write_text("[env:demo]\n")
+    monkeypatch.chdir(current)
+
+    async def scenario():
+        app = Workbench(path)
+        async with app.run_test(size=(120, 36)) as pilot:
+            assert app.plan().cwd == current and not app.dirty()
+            header = screen_text(app).splitlines()[0]
+            assert "Local" in header and "Bench" not in header
+            await pilot.press("f4")
+            assert app.screen.query_one("#name", Input).value == ""
+            app.screen.query_one("#name", Input).value = "Bench"
+            await pilot.press("enter")
+            assert isinstance(app.screen, Confirm)
+            await pilot.press("escape")
+            assert path.read_bytes() == before
+            await pilot.press("f4", "n", "e", "w", "enter")
+            assert not app.dirty()
+            profiles = Profiles.read(path)
+            assert profiles.active == "new"
+            assert profiles.items["new"] == app.form.read()
+            assert profiles.items["Bench"] == saved
+            await pilot.press("f3")
+            app.query_one("#saved", Select).value = "Bench"
+            await pilot.click("#load")
+            assert app.form.read() == saved
+            header = screen_text(app).splitlines()[0]
+            assert "Previous" in header and "Bench" in header and "Local" not in header
 
     asyncio.run(scenario())

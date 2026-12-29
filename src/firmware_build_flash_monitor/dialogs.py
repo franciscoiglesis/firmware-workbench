@@ -48,7 +48,11 @@ class ProfileName(ModalScreen[str]):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
             yield Static("Save profile", classes="heading")
-            yield Static("Keep the current name to update it or enter a new one to save a copy.")
+            yield Static(
+                "Keep the current name to update it or enter a new one to save a copy."
+                if self.current
+                else "Enter a name to save this session as a profile."
+            )
             yield Input(self.current, id="name", max_length=32, compact=True)
             yield Static(str(self.path), id="save-path", markup=False, classes="muted")
             with Horizontal(classes="buttons"):
@@ -108,8 +112,11 @@ Enter / Space  Activate a button or choice
 Esc  Close a dialog or return to commands
 Ctrl+Q  Quit
 
+[b]Project at startup[/b]
+Check the project in the header. The console uses --project or --utool first, then a valid platformio.ini in the current folder, then the last profile. A matching profile restores its settings. A different project opens a clean session.
+
 [b]Settings and profiles[/b]
-Settings apply immediately. An asterisk indicates unsaved changes. Press F4 to update a profile or save a copy under a new name. Load switches the startup profile. Defaults resets options and keeps the project. Open only trusted projects. Profiles are stored separately from the project.
+Settings apply immediately. An asterisk indicates unsaved changes. Press F4 to update a profile or save a copy under a new name. Load remembers the selected profile. Defaults resets options and keeps the project. Open only trusted projects. Profiles are stored separately from the project.
 
 [b]Project type[/b]
 F3 opens the project selector. For PlatformIO, enter a folder or browse for platformio.ini and choose an environment. Upload port may be left blank to use project settings or automatic detection. The size target can build artifacts. Platform support for nobuild and size varies.

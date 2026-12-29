@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -156,7 +157,7 @@ def test_only_the_local_platformio_project_is_detected(workspace, contents, expe
     assert not workspace.exists()
 
 
-def test_explicit_selection_and_saved_profiles_take_precedence(workspace):
+def test_explicit_selection_takes_precedence(workspace):
     (workspace.parent / "platformio.ini").write_text("[env:local]\n")
     script = workspace.parent / "custom.py"
     script.touch()
@@ -165,8 +166,89 @@ def test_explicit_selection_and_saved_profiles_take_precedence(workspace):
     assert Workbench(workspace, project=project).initial == Settings(
         driver="pio", project=str(project)
     )
-    saved = Settings(driver="pio", project=str(project), environment="chosen")
+    saved = Settings(driver="pio", project=str(project), environment="chosen", port="COM7")
+    Profiles.initial().save(workspace, "Bench", saved)
+    assert Workbench(workspace, project=project).initial == saved
+    assert Workbench(workspace, project=project, environment="release").initial == replace(
+        saved, environment="release"
+    )
+    assert Workbench(workspace, script=script).initial == Settings(script=str(script))
+    assert Profiles.read(workspace).items["Bench"] == saved
+
+
+@pytest.mark.parametrize("ini", [None, "broken", "[platformio]\n"])
+def test_saved_profile_is_the_fallback(workspace, ini):
+    saved = Settings(script=str(workspace.parent / "tool.py"), port="COM8")
+    Profiles.initial().save(workspace, "Bench", saved)
+    if ini is not None:
+        (workspace.parent / "platformio.ini").write_text(ini)
+    assert Workbench(workspace).initial == saved
+
+
+@pytest.mark.parametrize("driver", ["pio", "utool"])
+def test_launch_in_another_project_is_clean(workspace, driver):
+    saved = Settings(
+        driver=driver,
+        project=str(workspace.parent / "previous"),
+        environment="previous",
+        script=str(workspace.parent / "previous" / "utool.py"),
+        port="COM7",
+        debug_port="COM9",
+        upload_speed="57600",
+        baud="9600",
+        log_level="DEBUG",
+        output="old.log",
+        verbose=True,
+        dry_run=True,
+    )
+    Profiles.initial().save(workspace, "Bench", saved)
+    before = workspace.read_bytes()
+    (workspace.parent / "platformio.ini").write_text("[env:local]\n")
+    assert Workbench(workspace).initial == Settings(
+        driver="pio", project=str(workspace.parent), environment="local"
+    )
+    other = workspace.parent / "other"
+    assert Workbench(workspace, project=other, environment="test").initial == Settings(
+        driver="pio", project=str(other), environment="test"
+    )
+    script = other / "utool.py"
+    assert Workbench(workspace, script=script).initial == Settings(script=str(script))
+    assert workspace.read_bytes() == before
+
+
+def test_same_project_restores_its_profile_by_resolved_path(workspace, monkeypatch):
+    monkeypatch.delenv("PLATFORMIO_DEFAULT_ENVS", raising=False)
+    ini = workspace.parent / "platformio.ini"
+    ini.write_text("[platformio]\ndefault_envs = one\n[env:one]\n[env:two]\n")
+    saved = Settings(driver="pio", project=str(ini), environment="two", port="COM7", baud="9600")
     Profiles.initial().save(workspace, "Bench", saved)
     assert Workbench(workspace).initial == saved
-    assert Workbench(workspace, script=script).initial.script == str(script)
-    assert Profiles.read(workspace).items["Bench"] == saved
+    assert Workbench(workspace, project=Path(".")).initial == saved
+    assert Workbench(workspace, project=ini, environment="one").initial == replace(
+        saved, environment="one"
+    )
+
+
+def test_explicit_script_reuses_only_the_same_script(workspace):
+    script = workspace.parent / "utool.py"
+    saved = Settings(script=str(script), port="COM7", debug_port="COM9")
+    Profiles.initial().save(workspace, "Bench", saved)
+    (workspace.parent / "platformio.ini").write_text("[env:local]\n")
+    assert Workbench(workspace, script=Path("utool.py")).initial == saved
+    other = script.with_name("other.py")
+    assert Workbench(workspace, script=other).initial == Settings(script=str(other))
+
+
+def test_saved_relative_path_does_not_follow_the_launch_directory(workspace, monkeypatch):
+    (workspace.parent / "platformio.ini").write_text("[env:demo]\n")
+    saved = Settings(driver="pio", project=".", environment="demo", port="COM7")
+    Profiles.initial().save(workspace, "Bench", saved)
+    other = workspace.parent / "other"
+    other.mkdir()
+    (other / "platformio.ini").write_text("[env:demo]\n")
+    monkeypatch.chdir(other)
+    assert Workbench(workspace).initial == Settings(
+        driver="pio", project=str(other), environment="demo"
+    )
+    (other / "platformio.ini").unlink()
+    assert Workbench(workspace).initial == replace(saved, project=str(workspace.parent))

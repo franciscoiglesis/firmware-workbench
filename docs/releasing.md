@@ -1,13 +1,13 @@
 # Local release preparation
 
-Keep the version in `pyproject.toml` in Python distribution format. Use `1.0.0rc3` for Git tag `v1.0.0-rc.3`. Build in a clean checkout and use a fresh output directory for each candidate. Keep release files and private configuration out of Git.
+Keep the version in `pyproject.toml` in Python distribution format. Use `1.0.0rc4` for Git tag `v1.0.0-rc.4`. Build in a clean checkout and use a fresh output directory for each candidate. Keep release files and private configuration out of Git.
 
 ## Python and offline packages
 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.0.0-rc.3
+out=dist/v1.0.0-rc.4
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -25,9 +25,9 @@ Use a separate environment on each target architecture. This example uses uv wit
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_build_flash_monitor-1.0.0rc3-py3-none-any.whl" \
+  --with "$out/firmware_build_flash_monitor-1.0.0rc4-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-build-flash-monitor-1.0.0rc3-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-build-flash-monitor-1.0.0rc4-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
@@ -58,5 +58,7 @@ Copy only verified executables for the current candidate from `dist/portable/` i
 ```
 
 Launch with a new profile file from an empty folder or one with an invalid `platformio.ini`. Confirm that no target is selected and Run is disabled. Relaunch from a valid sample project and check that its folder and default environment are selected. A local script alone must never select a target. Select **Build**, enable **Dry run** and press F5. Expect the selected environment in the preview and a successful exit. Save with F4, quit with Ctrl+Q and reopen the same profile. Test serial capture with a pseudo-terminal. No board is needed.
+
+Save a profile with test ports for one project. Launch from another valid project and check the header, preview and empty port fields. Confirm that F4 asks before replacing the first profile. Cancel and quit. Launch again from the first project to verify that its settings return. Repeat from an empty directory to check the profile fallback. Verify that an explicit target overrides the working directory.
 
 Review the diff, commit the tested source and annotate the candidate locally. Keep the stable version, tag and GitHub publication separate until the candidate has been accepted. For a stable build, update the version, classifier, examples and changelog, then rebuild and repeat the checks. Never relabel candidate binaries as stable.

@@ -6,18 +6,18 @@ A keyboard-driven terminal application for building firmware, uploading images a
 
 ## Local release candidate
 
-**v1.0.0-rc.3** is the third candidate for 1.0.0. The Python packages and the command report `1.0.0rc3`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
+**v1.0.0-rc.4** is the fourth candidate for 1.0.0. The Python packages and the command report `1.0.0rc4`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
 
-Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. The examples below start in `dist/v1.0.0-rc.3/`. Verify the files with `sha256sum --check SHA256SUMS` on Linux. In PowerShell, compare `Get-FileHash .\firmware-build-flash-monitor-1.0.0rc3-windows-x64.exe` with its entry in `SHA256SUMS`.
+Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. The examples below start in `dist/v1.0.0-rc.4/`. Verify the files with `sha256sum --check SHA256SUMS` on Linux. In PowerShell, compare `Get-FileHash .\firmware-build-flash-monitor-1.0.0rc4-windows-x64.exe` with its entry in `SHA256SUMS`.
 
 | Package | How to start |
 | --- | --- |
-| Linux x86-64 portable | Run `./firmware-build-flash-monitor-1.0.0rc3-linux-x86_64`. Use `chmod +x` on the file if needed. |
-| Arch Linux or EndeavourOS x86-64 | Install with `sudo pacman -U ./firmware-build-flash-monitor-1.0.0rc3-1-x86_64.pkg.tar.zst`. Open the application menu or run `firmware-build-flash-monitor` as a regular user. |
-| Windows x64 portable | Run `.\firmware-build-flash-monitor-1.0.0rc3-windows-x64.exe` in PowerShell. This unsigned candidate was tested with Wine. |
-| Python wheel | Run `pipx install ./firmware_build_flash_monitor-1.0.0rc3-py3-none-any.whl` and then `firmware-build-flash-monitor`. |
-| Offline ZIP | Extract `firmware-build-flash-monitor-1.0.0rc3-offline.zip`, enter the extracted directory and run `python3 start.py` or `py -3 start.py` on Windows. |
-| Source archive | Extract `firmware_build_flash_monitor-1.0.0rc3.tar.gz` and follow the [source installation](#start-from-source) steps. |
+| Linux x86-64 portable | Run `./firmware-build-flash-monitor-1.0.0rc4-linux-x86_64`. Use `chmod +x` on the file if needed. |
+| Arch Linux or EndeavourOS x86-64 | Install with `sudo pacman -U ./firmware-build-flash-monitor-1.0.0rc4-1-x86_64.pkg.tar.zst`. Open the application menu or run `firmware-build-flash-monitor` as a regular user. |
+| Windows x64 portable | Run `.\firmware-build-flash-monitor-1.0.0rc4-windows-x64.exe` in PowerShell. This unsigned candidate was tested with Wine. |
+| Python wheel | Run `pipx install ./firmware_build_flash_monitor-1.0.0rc4-py3-none-any.whl` and then `firmware-build-flash-monitor`. |
+| Offline ZIP | Extract `firmware-build-flash-monitor-1.0.0rc4-offline.zip`, enter the extracted directory and run `python3 start.py` or `py -3 start.py` on Windows. |
+| Source archive | Extract `firmware_build_flash_monitor-1.0.0rc4.tar.gz` and follow the [source installation](#start-from-source) steps. |
 
 The Linux and Windows executables include Python and the serial receiver. The Python packages and offline ZIP need Python 3.11+. The ZIP includes the dependencies and needs no pip installation. Firmware projects, PlatformIO, board packages, drivers and `utool.py` remain external.
 
@@ -54,11 +54,18 @@ Firmware tools and projects are external. Install the project's build dependenci
 4. Enable **Dry run**. Press **F4**, enter a profile name and press Enter. Use **F3** to return.
 5. Select **Build** with the arrow keys and press **F5**. Review the preview and log. Clear **Dry run** when ready to perform the operation. Upload, cleanup and board-specific programmer access require confirmation.
 
-On first launch, the console opens the current directory only if its `platformio.ini` is readable and the project parser finds at least one named environment. A single environment or a valid default is selected automatically. With several choices and no default, select an environment in F3. A missing or invalid project leaves the target empty and Run disabled.
+## Startup selection
 
-An explicit `--project` or `--utool` takes priority over the active saved profile. Either takes priority over local detection. The console does not search parent directories or your home directory for projects, auto-select scripts, run build commands or probe devices at startup.
+Check the project name in the header before programming a board. Every launch uses the first applicable option in this order.
 
-Existing profiles keep their saved paths. If an older version saved an unwanted selection, choose a new target with F3 and update the profile with F4. To test a clean start without changing saved profiles, use `--config` with a new filename.
+1. An explicit `--project` or `--utool`. Use `-e` with `--project` to override the environment.
+2. The current working directory if its `platformio.ini` is readable and defines at least one named environment.
+3. The last saved or loaded profile.
+4. An empty target with Run disabled.
+
+When the active profile points to the same PlatformIO project or the same script, the console restores its preferences. A different target starts a **Session** with fresh options, including empty upload and monitor ports. PlatformIO can still supply its own project defaults. For multiple environments without a saved selection or a default, choose one in F3.
+
+Startup leaves profiles unchanged. The console does not search parent directories or your home directory for projects, auto-select scripts, run build commands or probe devices. Use `--config` with a new filename to test without saved profiles.
 
 ## Controls
 
@@ -80,7 +87,9 @@ The command preview follows edits. The console retains the last run's output, el
 
 ## Profiles
 
-Changes take effect for the next invocation. An asterisk marks unsaved edits. **F4** updates the active profile if you keep its name. Entering a new name saves a copy. **Load** switches profiles and remembers the selection for the next launch. **Defaults** resets command options while retaining the selected project.
+Changes take effect for the next invocation. An asterisk marks unsaved edits. **F4** updates the active profile if you keep its name. Entering a new name saves a copy. In a **Session**, F4 starts with a blank name and asks before replacing an existing profile. **Load** switches profiles and remembers the selection for startup. **Defaults** resets command options while retaining the selected project.
+
+Saving resolves a relative target path against the current directory. Older profiles with relative paths cannot establish a match at startup. Load them from their original directory, verify the target in F3 and save with F4 to record an absolute path.
 
 The default store is `${XDG_CONFIG_HOME:-$HOME/.config}/firmware-build-flash-monitor/profiles.json`. Saves replace the JSON atomically. A malformed file is preserved and saving is blocked until you repair it or choose another file using `--config`. The console does not create a temporary INI or edit the project's configuration. Profiles are plain text. Avoid storing credentials in paths or port strings.
 

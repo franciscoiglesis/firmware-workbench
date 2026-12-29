@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-rc.4 — 2026-12-29
+
+- Prefer an explicit target, then the current PlatformIO project, then the last profile. Leave the target empty if none applies.
+- Restore preferences only for a matching project or script. Start a separate session for a different target and confirm before replacing a saved profile. Save relative target paths as absolute paths.
+- Show the active project in the header, including in settings and the expanded console.
+
 ## 1.0.0-rc.3 — 2026-12-29
 
 - Open a valid PlatformIO project in the launch directory when no saved profile or explicit target is available.

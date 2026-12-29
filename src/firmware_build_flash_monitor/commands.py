@@ -8,7 +8,7 @@ import sys
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from .native import NativeProject
+from .native import NativeProject, project_root
 
 LEVELS = ("OFF", "INFO", "DEBUG", "TRACE")
 RATES = ("9600", "19200", "38400", "57600", "115200")
@@ -136,6 +136,15 @@ class Settings:
     @property
     def catalog(self):
         return NATIVE_COMMANDS if self.driver == "pio" else COMMANDS
+
+    @property
+    def target(self) -> str:
+        return self.project if self.driver == "pio" else self.script
+
+    def target_path(self) -> Path:
+        if self.driver == "pio":
+            return project_root(self.project)
+        return Path(self.script).expanduser().resolve()
 
     def validate(self, command: str | None = None) -> None:
         """Allow incomplete profiles, checking required ports only at invocation."""

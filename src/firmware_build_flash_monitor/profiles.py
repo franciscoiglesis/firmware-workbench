@@ -2,7 +2,7 @@
 
 import json
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -20,25 +20,51 @@ def check_name(name: str) -> None:
         raise ValueError("Use a profile name of 1 to 32 printable characters.")
 
 
+def local_project() -> Settings | None:
+    try:
+        if not Path("platformio.ini").is_file():
+            return None
+        project = NativeProject.read(".")
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return Settings(driver="pio", project=str(project.root), environment=project.default)
+
+
+def same_target(saved: Settings, target: Settings) -> bool:
+    if saved.driver != target.driver or not saved.target:
+        return False
+    try:
+        # Legacy relative paths cannot identify the original launch directory.
+        if not Path(saved.target).expanduser().is_absolute():
+            return False
+        return saved.target_path() == target.target_path()
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 @dataclass(frozen=True)
 class Profiles:
     active: str
     items: dict[str, Settings]
+    session: Settings | None = None
+
+    @property
+    def current(self) -> Settings:
+        return self.session or self.items[self.active]
+
+    @property
+    def current_name(self) -> str:
+        return "" if self.session else self.active
+
+    def select(self, target: Settings) -> "Profiles":
+        """Reuse preferences only when the active profile identifies the same target."""
+        session = None if same_target(self.items[self.active], target) else target
+        return replace(self, session=session)
 
     @classmethod
     def initial(cls, *, detect_project: bool = True) -> "Profiles":
-        settings = Settings(driver="pio")
-        if detect_project and Path("platformio.ini").is_file():
-            try:
-                project = NativeProject.read(".")
-            except (OSError, RuntimeError, ValueError):
-                # An unreadable or invalid local file is not a project selection.
-                pass
-            else:
-                settings = Settings(
-                    driver="pio", project=str(project.root), environment=project.default
-                )
-        return cls("Default", {"Default": settings})
+        target = local_project() if detect_project else None
+        return cls("Default", {"Default": target or Settings(driver="pio")})
 
     @classmethod
     def read(cls, path: Path, *, detect_project: bool = True) -> "Profiles":
@@ -58,13 +84,21 @@ class Profiles:
                 items[name] = profile
             if active not in items:
                 raise ValueError("Missing active profile.")
-            return cls(active, items)
+            profiles = cls(active, items)
+            target = local_project() if detect_project else None
+            return profiles.select(target) if target else profiles
         except (AttributeError, KeyError, TypeError) as error:
             raise ValueError("Invalid profiles file.") from error
 
     def save(self, path: Path, name: str, settings: Settings) -> "Profiles":
         check_name(name)
         settings.validate()
+        if settings.target and not Path(settings.target).expanduser().is_absolute():
+            absolute = str(Path(settings.target).absolute())
+            if settings.driver == "pio":
+                settings = replace(settings, project=absolute)
+            else:
+                settings = replace(settings, script=absolute)
         result = Profiles(name, {**self.items, name: settings})
         data = {
             "version": 1,

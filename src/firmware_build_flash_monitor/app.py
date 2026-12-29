@@ -61,18 +61,15 @@ class Workbench(App):
         except (OSError, ValueError) as error:
             self.load_error = f"Cannot read {self.path} · {error}"
             self.profiles = Profiles.initial(detect_project=detect_project)
-        self.initial = self.profiles.items[self.profiles.active]
         if script is not None:
-            self.initial = replace(
-                self.initial, driver="utool", script=str(script.expanduser().absolute())
-            )
+            target = Settings(script=str(script.expanduser().absolute()))
+            self.profiles = self.profiles.select(target)
         elif project is not None:
-            self.initial = replace(
-                self.initial,
-                driver="pio",
-                project=str(project.expanduser().absolute()),
-                environment=environment,
-            )
+            target = Settings(driver="pio", project=str(project.expanduser().absolute()))
+            self.profiles = self.profiles.select(target)
+        self.initial = self.profiles.current
+        if project is not None and environment:
+            self.initial = replace(self.initial, environment=environment)
         self.catalog = self.initial.catalog
         self.command = "status"
         self.editing = False
@@ -84,7 +81,7 @@ class Workbench(App):
     def compose(self) -> ComposeResult:
         with Horizontal(id="brand"):
             yield Static("━●━  Firmware Build · Flash · Monitor", id="logo")
-            yield Static(id="board")
+            yield Static(id="board", markup=False)
             yield Static(id="profile", markup=False)
         with Horizontal(id="workspace"):
             with Vertical(id="sidebar"):
@@ -168,6 +165,9 @@ class Workbench(App):
         self.menu = self.query_one("#commands", OptionList)
         self.console_log = self.query_one(Log)
         self.form.load(self.initial)
+        if self.profiles.session:
+            # The form may have selected a default environment for --project.
+            self.profiles = replace(self.profiles, session=self.form.read())
         self.update_catalog()
         self.ready = True
         self.show_view()
@@ -222,7 +222,7 @@ class Workbench(App):
         return self.form.read().plan(self.command, self.query_one("#topic", Select).value)
 
     def dirty(self) -> bool:
-        return self.form.read() != self.profiles.items[self.profiles.active]
+        return self.form.read() != self.profiles.current
 
     def show_project(self, settings: Settings):
         native = settings.driver == "pio"
@@ -268,24 +268,35 @@ class Workbench(App):
         self.query_one("#context", Static).update(hint)
         self.query_one("#context").set_class(not hint or self.editing, "empty")
 
+    def refresh_header(self, settings: Settings):
+        name = self.profiles.current_name or "Session"
+        marker = " *" if settings != self.profiles.current else ""
+        self.query_one("#profile", Static).update(f"◇ {name}{marker}")
+        self.set_class(bool(settings.target), "has-target")
+        native = settings.driver == "pio"
+        title = f"PIO · {settings.environment or 'Select target'}" if native else "utool.py"
+        if settings.target:
+            try:
+                path = settings.target_path()
+                if native:
+                    title = f"{path.name or path} · {title}"
+                else:
+                    title = f"{path.parent.name or path.parent} · {path.name}"
+            except (OSError, RuntimeError, ValueError):
+                title = settings.target
+        self.query_one("#board", Static).update(title)
+
     def refresh_inputs(self):
         settings = self.form.read()
-        name = self.profiles.active + (
-            " *" if settings != self.profiles.items[self.profiles.active] else ""
-        )
-        self.query_one("#profile", Static).update(f"◇ {name}")
+        self.refresh_header(settings)
         spec = self.catalog[self.command]
         execute = self.query_one("#execute", Button)
         execute.label = (
             "Dry run   F5" if settings.dry_run and "dry_run" in spec.options else "Run   F5"
         )
         native = settings.driver == "pio"
-        self.query_one("#board", Static).update(
-            f"PIO · {settings.environment or 'Select target'}" if native else "utool.py"
-        )
-        target = settings.project if native else settings.script
-        execute.disabled = self.job is not None or not target
-        if not target:
+        execute.disabled = self.job is not None or not settings.target
+        if not settings.target:
             self.query_one("#project", Static).update("No project selected")
             for field in ("diagnostics", "inherit", "artifacts", "context", "note"):
                 self.query_one("#" + field, Static).update("")
@@ -365,13 +376,13 @@ class Workbench(App):
         except ValueError as error:
             self.status(str(error), True)
             return
-        self.push_screen(ProfileName(self.profiles.active, self.path), self.save_name)
+        self.push_screen(ProfileName(self.profiles.current_name, self.path), self.save_name)
 
     def save_name(self, name: str | None):
         if not name:
             return
         settings = self.form.read()
-        if name != self.profiles.active and name in self.profiles.items:
+        if name != self.profiles.current_name and name in self.profiles.items:
             self.push_screen(
                 Confirm("Replace profile?", name, "Replace"),
                 lambda ok: self.persist(name, settings) if ok else None,
@@ -382,13 +393,13 @@ class Workbench(App):
     def persist(self, name: str, settings: Settings):
         try:
             self.profiles = self.profiles.save(self.path, name, settings)
-        except (OSError, ValueError) as error:
+        except (OSError, RuntimeError, ValueError) as error:
             self.status(f"Profile not saved · {error}", True)
             return
         selector = self.query_one("#saved", Select)
         selector.set_options(self.profile_options())
         selector.value = name
-        self.form.load(settings)
+        self.form.load(self.profiles.current)
         self.refresh_inputs()
         self.notify(name, title="Active profile", markup=False)
 

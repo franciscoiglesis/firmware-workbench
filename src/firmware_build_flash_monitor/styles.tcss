@@ -10,7 +10,9 @@ $white: #e4f0fa;
 Screen { background: $ink; color: $white; }
 #brand { height: 1; background: $workbench-bar; padding: 0 2; }
 #logo { width: auto; color: $mint; text-style: bold; }
-#board { width: 1fr; text-align: center; color: $muted; }
+#board { width: 1fr; text-align: center; color: $muted; text-wrap: nowrap; text-overflow: ellipsis; }
+.has-target #board { color: $white; text-style: bold; }
+.stack.has-target #logo { display: none; }
 #profile { width: auto; max-width: 38%; text-align: right; color: $amber; }
 #workspace { padding: 1 1 0 1; }
 #sidebar, #editor, #result { background: $workbench-panel; height: 1fr; }
@@ -110,8 +112,7 @@ Footer { background: $workbench-bar; }
 .short #sidebar Button { margin-top: 0; }
 .short #overview .section { margin: 1 0 0 0; }
 .short #log { margin-top: 0; }
-.small #board { display: none; }
-.small #profile { width: 1fr; }
+.small #logo { display: none; }
 .small #sidebar { width: 17; padding: 0; }
 .small #editor, .small #overview, .small #form { padding: 0 1; }
 .small .field Label { width: 11; }

@@ -9,6 +9,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def project_root(folder: str) -> Path:
+    if not folder:
+        raise ValueError("Choose a project folder with platformio.ini in Settings.")
+    root = Path(folder).expanduser().resolve()
+    return root.parent if root.name == "platformio.ini" else root
+
+
 @dataclass(frozen=True)
 class NativeProject:
     root: Path
@@ -17,11 +24,7 @@ class NativeProject:
 
     @classmethod
     def read(cls, folder: str) -> "NativeProject":
-        if not folder:
-            raise ValueError("Choose a project folder with platformio.ini in Settings.")
-        root = Path(folder).expanduser().resolve()
-        if root.name == "platformio.ini":
-            root = root.parent
+        root = project_root(folder)
         config = configparser.ConfigParser(
             interpolation=None, strict=False, inline_comment_prefixes=(";",)
         )
