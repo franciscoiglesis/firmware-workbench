@@ -6,9 +6,9 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ## Local release candidate
 
-**v1.0.0-rc.6** is the sixth candidate for 1.0.0. The Python packages and the command report `1.0.0rc6`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
+**v1.0.0-rc.6** is the latest packaged candidate for 1.0.0. Its packages report `1.0.0rc6`. The development checkout reports `1.0.0rc7.dev0`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
 
-**Upgrading from RC5** — Make a fresh AVR backup with RC6 before working on a device. Earlier AVR backups lack the origin required for restore. See [backup compatibility](docs/devices.md#backups-and-write-review).
+During prerelease, commands, profile formats and backup formats may change between builds without a migration path. Make a fresh [device backup](docs/devices.md#backups-and-write-review) with the build you intend to use.
 
 Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. The examples below start in `dist/v1.0.0-rc.6/`. Verify the files with `sha256sum --check SHA256SUMS` on Linux. In PowerShell, compare `Get-FileHash .\firmware-workbench-1.0.0rc6-windows-x64.exe` with its entry in `SHA256SUMS`.
 
@@ -100,7 +100,7 @@ The native monitor locks connection settings while active. Ctrl+T shows the actu
 
 ## Optional scripts
 
-Use `fwbench --script /path/to/tool.py` or choose **External script** in F3. The compatibility adapter expects the command and flag conventions in [the script adapter](src/firmware_workbench/adapters/script.py). Existing `--utool` invocations still work. The script controls its own environment, hardware operations, dry runs and receive-only monitor. Portable builds find an external Python interpreter on PATH. PlatformIO and the integrated device adapters work independently of this extension.
+Use `fwbench --script /path/to/tool.py` or choose **External script** in F3. Scripts must follow the command and flag conventions in the [script adapter](src/firmware_workbench/adapters/script.py). The script controls its own environment, hardware operations, dry runs and receive-only monitor. Portable builds find an external Python interpreter on PATH. PlatformIO and the integrated device adapters work independently of this extension.
 
 ## Development and verification
 
@@ -111,6 +111,6 @@ Use `fwbench --script /path/to/tool.py` or choose **External script** in F3. The
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python -m pytest -q -rs
 ```
 
-The full Linux test suite uses pseudo-terminals, an optional trusted script via `UTOOL_TEST_SCRIPT` and AVRDUDE 8.3's `dryrun` simulator. Put `.venv/bin` on PATH for the PlatformIO Core 6.2.0 scheduler tests. The tests intercept the scheduler before dispatch to a programmer. Other transport tests use controlled tool responses. See [release preparation](docs/releasing.md) and [tools](docs/tools.md).
+The Linux test suite uses temporary projects and scripts, the built-in monitor with pseudo-terminals and AVRDUDE 8.3's `dryrun` simulator. Put `.venv/bin` on PATH for the PlatformIO Core 6.2.0 scheduler tests. The tests intercept the scheduler before dispatch to a programmer. Other transport tests use controlled tool responses. See [release preparation](docs/releasing.md) and [tools](docs/tools.md).
 
 The Textual interface delegates process creation to `runner.py`, project metadata to `native.py` and `targets.py`, and command planning to the adapters. `devices.py` coordinates read, review, backup and write operations. `artifacts.py` and `history.py` handle local reports. The application is licensed under [Apache-2.0](LICENSE).

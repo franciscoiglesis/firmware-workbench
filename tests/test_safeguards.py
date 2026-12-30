@@ -134,19 +134,6 @@ def test_stm32_unknown_geometry_blocks_only_restore(board, monkeypatch):
     assert adapter.reason("restore-flash")
 
 
-def test_legacy_avr_backup_requires_provenance(board):
-    from firmware_workbench.devices import Device, backup, restore
-
-    dev = Device(board, Path("copies"))
-    dev.adapter.sizes["eeprom"] = 1
-    path = Path("legacy.fwb")
-    labels = dev.labels("eeprom", "1e950f")
-    old = {key: labels[key] for key in ("identity", "memory", "size", "address", "mcu", "board")}
-    backup(path, dict(old, version=1), b"X")
-    with pytest.raises(ValueError, match="origin"):
-        restore(path, labels)
-
-
 def test_avr_verification_warning_cannot_succeed(board, monkeypatch):
     import subprocess
 

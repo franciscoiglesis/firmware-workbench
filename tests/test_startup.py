@@ -22,7 +22,7 @@ def workspace(tmp_path, monkeypatch):
     board = home / "Arduino" / "OtherBoard"
     (board / "firmware").mkdir(parents=True)
     (board / "firmware/platformio.ini").write_text("[env:other]\n")
-    (board / "utool.py").write_text("raise AssertionError('unselected script')\n")
+    (board / "build.py").write_text("raise AssertionError('unselected script')\n")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("LC_DEBUG_PORT", "COM27")
@@ -79,7 +79,7 @@ def test_empty_start_and_script_selection(workspace):
 
 
 def test_local_script_does_not_select_itself(workspace):
-    script = workspace.parent / "utool.py"
+    script = workspace.parent / "build.py"
     script.touch()
     initial = Workbench(workspace).initial
     assert initial.driver == "pio"
@@ -150,7 +150,7 @@ def test_invalid_local_project_leaves_target_empty(workspace, contents):
 def test_only_the_local_platformio_project_is_detected(workspace, contents, expected, monkeypatch):
     monkeypatch.delenv("PLATFORMIO_DEFAULT_ENVS", raising=False)
     (workspace.parent / "platformio.ini").write_text(contents)
-    (workspace.parent / "utool.py").touch()
+    (workspace.parent / "build.py").touch()
     assert Workbench(workspace).initial == Settings(
         driver="pio", project=str(workspace.parent), environment=expected, script=""
     )
@@ -191,7 +191,7 @@ def test_launch_in_another_project_is_clean(workspace, driver):
         driver=driver,
         project=str(workspace.parent / "previous"),
         environment="previous",
-        script=str(workspace.parent / "previous" / "utool.py"),
+        script=str(workspace.parent / "previous" / "build.py"),
         port="COM7",
         debug_port="COM9",
         upload_speed="57600",
@@ -211,7 +211,7 @@ def test_launch_in_another_project_is_clean(workspace, driver):
     assert Workbench(workspace, project=other, environment="test").initial == Settings(
         driver="pio", project=str(other), environment="test"
     )
-    script = other / "utool.py"
+    script = other / "build.py"
     assert Workbench(workspace, script=script).initial == Settings(script=str(script))
     assert workspace.read_bytes() == before
 
@@ -230,11 +230,11 @@ def test_same_project_restores_its_profile_by_resolved_path(workspace, monkeypat
 
 
 def test_explicit_script_reuses_only_the_same_script(workspace):
-    script = workspace.parent / "utool.py"
+    script = workspace.parent / "build.py"
     saved = Settings(script=str(script), port="COM7", debug_port="COM9")
     Profiles.initial().save(workspace, "Bench", saved)
     (workspace.parent / "platformio.ini").write_text("[env:local]\n")
-    assert Workbench(workspace, script=Path("utool.py")).initial == saved
+    assert Workbench(workspace, script=Path("build.py")).initial == saved
     other = script.with_name("other.py")
     assert Workbench(workspace, script=other).initial == Settings(script=str(other))
 
@@ -252,40 +252,3 @@ def test_saved_relative_path_does_not_follow_the_launch_directory(workspace, mon
     )
     (other / "platformio.ini").unlink()
     assert Workbench(workspace).initial == replace(saved, project=str(workspace.parent))
-
-
-def test_old_config_is_read_but_never_modified_by_migration(workspace, monkeypatch):
-    base = workspace.parent / "config"
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(base))
-    old = base / "firmware-build-flash-monitor/profiles.json"
-    profile = Settings(driver="pio", project=str(workspace.parent / "board"), port="COM7")
-    Profiles.initial().save(old, "Desk", profile)
-    before = old.read_bytes()
-    app = Workbench()
-    assert app.initial == profile
-    assert app.path == base / "firmware-workbench/profiles.json"
-    assert not app.path.exists()
-    app.profiles.save(app.path, "Two", replace(profile, port="COM8"))
-    assert Workbench().initial.port == "COM8"
-    assert old.read_bytes() == before
-
-
-def test_script_compatibility_is_an_optional_adapter(workspace):
-    script = workspace.parent / "my-build.py"
-    script.touch()
-    workspace.write_text(
-        json.dumps(
-            {
-                "version": 1,
-                "active": "RC4",
-                "profiles": {"RC4": {"driver": "utool", "script": str(script), "port": "COM7"}},
-            }
-        )
-    )
-    app = Workbench(workspace)
-    assert Settings().driver == "pio"
-    assert app.initial.driver == "script"
-    assert app.initial.plan("build-upload").args == ("build-upload", "--port=COM7")
-    assert app.initial.catalog["help"].title == "CLI help"
-    assert "utool" not in app.initial.catalog["help"].description
-    assert json.loads(workspace.read_text())["profiles"]["RC4"]["driver"] == "utool"

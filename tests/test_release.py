@@ -38,7 +38,7 @@ def test_portable_monitor_uses_bundled_receiver(tmp_path, monkeypatch):
     assert settings.plan("build").argv == ["pio", "run", "-e", "demo"]
 
 
-def test_portable_utool_uses_external_python(tmp_path, monkeypatch):
+def test_portable_script_uses_external_python(tmp_path, monkeypatch):
     import asyncio
 
     from firmware_workbench.runner import Job
@@ -87,19 +87,3 @@ def test_workbench_product_and_launch_options():
     )
     assert "--project" in help_text and "--script" in help_text
     assert "Firmware" in help_text or "firmware-workbench" in help_text
-
-
-def test_legacy_flag_is_accepted_without_advertising_it():
-    root = Path(__file__).resolve().parents[1]
-    args = [sys.executable, "-m", "firmware_workbench"]
-    env = {**os.environ, "PYTHONPATH": str(root / "src")}
-    help_text = subprocess.check_output([*args, "--help"], env=env, text=True)
-    assert "--script" in help_text and "utool" not in help_text
-    legacy = subprocess.run(
-        [*args, "--utool", "tool.py"],
-        stdin=subprocess.DEVNULL,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    assert legacy.returncode == 2 and "interactive terminal" in legacy.stderr

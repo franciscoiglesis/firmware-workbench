@@ -1,4 +1,4 @@
-"""Regression coverage for the RC5 review. Run on Linux with pytest, PlatformIO and AVRDUDE 8.3.
+"""Regression coverage for firmware operations. Run on Linux with pytest, PlatformIO and AVRDUDE 8.3.
 The real PIO execution backend is replaced. AVRDUDE only runs with its dryrun programmer.
 Use temporary folders and never point this suite at live hardware.
 """
@@ -222,8 +222,9 @@ def test_avr_control():
 def test_simulated_backup_live():
     sim = Device(project(), Path("backups"))
     sim.prepare(Request("backup-flash", "simulated.fwb"))
+    assert json.loads(Path("simulated.fwb").read_text())["origin"] == "simulator"
     live = Device(project(AVR.replace("dryrun", "usbasp")), Path("backups"))
-    # No real programmer is invoked. Only check label compatibility.
+    # Compare the backup with a physical device's labels without invoking a programmer.
     live.adapter.sizes["flash"] = 32768
     with pytest.raises(ValueError):
         restore(Path("simulated.fwb"), live.labels("flash", "1e950f"))

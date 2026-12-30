@@ -1,7 +1,6 @@
 import asyncio
-import os
+import json
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
@@ -10,8 +9,6 @@ from firmware_workbench.commands import Settings
 from firmware_workbench.ports import serial_ports
 from firmware_workbench.profiles import Profiles
 from firmware_workbench.runner import Job
-
-SCRIPT = Path(os.environ.get("UTOOL_TEST_SCRIPT", "")).expanduser()
 
 
 def complete(script=__file__):
@@ -60,6 +57,9 @@ def test_argument_matrix():
         ),
     }
     assert all(not settings.plan(cmd).warning for cmd in COMMANDS)
+    for command in COMMANDS:
+        if command != "help":
+            assert settings.plan("help", command).args == ("help", command)
     live = replace(settings, dry_run=False, output="", quiet=False)
     assert {cmd for cmd in COMMANDS if live.plan(cmd).warning} == {
         "upload",
@@ -89,7 +89,7 @@ def test_argument_matrix():
         ("monitor", {"duration": "30s"}),
         ("monitor", {"output": ""}),
         ("monitor", {"port": "/dev/ttyUSB1"}),
-        ("status", {"script": "/missing/utool.py"}),
+        ("status", {"script": "/missing/build.py"}),
     ],
 )
 def test_invalid_options(command, changes):
@@ -120,7 +120,9 @@ def test_profiles_and_invalid_files(tmp_path):
     with pytest.raises(ValueError):
         profiles.save(path, "bad", replace(complete(), upload_speed="-4"))
     assert path.read_bytes() == before
-    path.write_text('{"version": 1, "active": "bad", "profiles": {"bad": {"quiet": "false"}}}')
+    invalid = json.loads(before)
+    invalid["profiles"]["Desk"]["quiet"] = "false"
+    path.write_text(json.dumps(invalid))
     with pytest.raises(ValueError):
         Profiles.read(path)
 
@@ -136,7 +138,7 @@ def test_project_and_profile_precedence(tmp_path, monkeypatch):
         "[env:board]\ncustom_log_level = INFO\ncustom_debug_baud = 115200\nboard_fuses.wdtcfg = 0x00\n"
     )
     original = ini.read_bytes()
-    script = tmp_path / "utool.py"
+    script = tmp_path / "build.py"
     script.touch()
     project = Project.read(str(script))
     assert (project.level, project.baud) == ("INFO", "115200")
@@ -152,29 +154,6 @@ def test_project_and_profile_precedence(tmp_path, monkeypatch):
     assert "19200" in current.diagnostics(complete())
     assert ini.read_bytes() == original
     assert {"COM7", "/dev/ttyUSB12"} <= set(serial_ports("COM7\n---\n/dev/ttyUSB12\n---\n"))
-
-
-@pytest.mark.skipif(not SCRIPT.is_file(), reason="Set UTOOL_TEST_SCRIPT for CLI integration")
-def test_utool_all_dry_runs_and_help(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    settings = complete(SCRIPT)
-
-    async def scenario():
-        for cmd in COMMANDS:
-            if cmd != "help":
-                text = []
-                assert await Job(settings.plan("help", cmd)).execute(text.append) == 0
-                assert cmd in "".join(text)
-            text = []
-            plan = settings.plan(cmd)
-            if cmd not in ("status", "help"):
-                assert "--dry-run" in plan.args
-            assert await Job(plan).execute(text.append) == 0, text
-            if cmd not in ("status", "help"):
-                assert "[dry-run]" in "".join(text)
-        assert not (tmp_path / settings.output).exists()
-
-    asyncio.run(scenario())
 
 
 def test_bounded_display_for_continuous_uart_data(tmp_path):

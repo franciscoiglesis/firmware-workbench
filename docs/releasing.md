@@ -1,6 +1,8 @@
 # Local release preparation
 
-Keep the version in `pyproject.toml` in Python distribution format. Use `1.0.0rc6` for Git tag `v1.0.0-rc.6`. Build in a clean checkout and use a fresh output directory for each candidate. Keep release files and private configuration out of Git.
+Keep the version in `pyproject.toml` in Python distribution format. The examples below use `1.0.0rc6` from Git tag `v1.0.0-rc.6`. Update the example paths for each new candidate. Build in a clean checkout and use a fresh output directory for each candidate. Keep release files and private configuration out of Git.
+
+During prerelease, test the current commands and data formats. Use profiles and backups created by the build under test. Exclude tests for backward compatibility with prior candidates. Keep checks for damaged data, incorrect targets and simulator backups used on physical devices.
 
 ## Python and offline packages
 
@@ -65,7 +67,7 @@ Review the diff, commit the tested source and annotate the candidate locally. Ke
 
 ## RC6 validation matrix
 
-On Linux x86-64 the 197 tests passed on CPython 3.11.18 and 3.14.10 with no skips. The suite includes the 73 cases from the RC5 review and additional boundary cases in `tests/test_review.py` and `tests/test_safeguards.py`. PlatformIO Core 6.2.0 compiled the following environments locally using F5. The F9 reports and F10 events were checked for each build.
+At tag `v1.0.0-rc.6`, all 197 tests passed on Linux x86-64 with CPython 3.11.18 and 3.14.10. That suite included the 73 cases from the RC5 review and additional boundary cases in `tests/test_review.py` and `tests/test_safeguards.py`. PlatformIO Core 6.2.0 compiled the following environments locally using F5. The F9 reports and F10 events were checked for each build.
 
 | Platform | Board | Protocol | Test |
 | --- | --- | --- | --- |

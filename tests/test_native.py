@@ -171,7 +171,7 @@ def test_first_launch_in_project(project, monkeypatch, tmp_path):
     assert selected.environment == "debug"
 
 
-def test_generic_utool_environment(tmp_path):
+def test_script_artifacts_for_default_environment(tmp_path):
     from firmware_workbench.adapters.script import Project
 
     root = tmp_path / "firmware"
@@ -180,7 +180,7 @@ def test_generic_utool_environment(tmp_path):
     binary = root / ".pio/build/sample/firmware.hex"
     binary.parent.mkdir(parents=True)
     binary.write_bytes(b"testing")
-    project = Project.read(str(tmp_path / "utool.py"))
+    project = Project.read(str(tmp_path / "build.py"))
     assert not project.error
     assert "7 bytes" in project.artifacts()
 

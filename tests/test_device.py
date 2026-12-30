@@ -217,7 +217,7 @@ def test_review_write_cannot_be_bypassed(board, tmp_path):
                 await pilot.click("#device-run")
                 await pilot.click("#confirm")
                 async with asyncio.timeout(8):
-                    while not app.screen.query("#authorize"):
+                    while not (app.screen.query("#authorize") and app.screen.query("#confirm")):
                         await pilot.pause(0.05)
                 assert app.screen.query_one("#confirm", Button).disabled
                 assert not (tmp_path / "backups").exists()

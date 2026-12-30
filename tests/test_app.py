@@ -11,8 +11,6 @@ from firmware_workbench.commands import Settings
 from firmware_workbench.dialogs import Confirm, Guide, PortPicker
 from firmware_workbench.profiles import Profiles
 
-SCRIPT = Path(os.environ.get("UTOOL_TEST_SCRIPT", "")).expanduser()
-
 
 def screen_text(app):
     return "\n".join(line.text for line in app.screen._compositor.render_strips())
@@ -130,22 +128,21 @@ def test_failure_and_config_recovery(tmp_path):
     asyncio.run(scenario())
 
 
-@pytest.mark.skipif(
-    not SCRIPT.is_file() or not sys.platform.startswith("linux"),
-    reason="Linux and a local firmware checkout required",
-)
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Uses a Linux pseudo-terminal")
 def test_interrupt_real_uart_monitor(tmp_path):
     import pty
     import termios
+
+    (tmp_path / "platformio.ini").write_text("[env:demo]\nplatform = native\n")
 
     async def scenario():
         master, slave = pty.openpty()
         original = termios.tcgetattr(slave)
         target = tmp_path / "capture.bin"
-        app = Workbench(tmp_path / "profiles.json", SCRIPT)
+        app = Workbench(tmp_path / "profiles.json", project=tmp_path)
         try:
             async with app.run_test(size=(80, 24)) as pilot:
-                app.menu.highlighted = 8
+                app.menu.highlighted = list(app.catalog).index("monitor")
                 app.query_one("#debug_port", Input).value = os.ttyname(slave)
                 app.query_one("#output", Input).value = str(target)
                 await pilot.pause()
@@ -242,7 +239,7 @@ def test_header_tracks_project_in_settings_and_console(tmp_path):
 
 def test_local_session_protects_saved_profile(tmp_path, monkeypatch):
     path = tmp_path / "settings.json"
-    tool = tmp_path / "Previous" / "utool.py"
+    tool = tmp_path / "Previous" / "build.py"
     tool.parent.mkdir()
     tool.touch()
     saved = Settings(script=str(tool), port="COM7")

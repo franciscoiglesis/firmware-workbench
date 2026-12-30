@@ -57,7 +57,7 @@ For example, on an F407 a 4 KiB range starting at `0x08000000` covers only part 
 
 Choose a new `.fwb` path for a backup. Backups contain the bytes, identity, board, MCU, memory, size and base address with a SHA-256 checksum. The data is readable and may include private firmware and credentials. Protect these files and only restore trusted backups. The checksum detects corruption and does not authenticate the author.
 
-RC6 AVR backups use format version 2. The `origin` field identifies `device` or `simulator`. Restore requires the same origin. An AVR backup from RC5 has no recorded origin and cannot be restored by RC6. Keep the original and make a fresh backup from the intended device. ESP32 and STM32 continue to use version 1. F10 marks AVRDUDE simulator operations as simulated.
+AVR backups use format version 2. The `origin` field identifies `device` or `simulator`. Restore requires a matching origin. F10 marks AVRDUDE simulator operations as simulated. ESP32 and STM32 backups use format version 1.
 
 Review the old and new bytes or image digest before authorizing a change. F8 checks the environment, device identity and current memory again and saves previous contents under `backups/` beside the profiles. AVR Flash restore covers the entire device Flash and can trigger a chip erase. The workbench also backs up available EEPROM before a Flash restore. Contents such as lock bits may change. Restore EEPROM separately if appropriate. The backup cannot guarantee recovery if access is lost.
 

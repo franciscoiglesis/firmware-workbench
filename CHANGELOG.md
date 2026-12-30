@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Test current commands, profiles and backups independently of earlier candidates. The Linux suite uses the integrated UART monitor and no longer needs an external firmware checkout.
+
 ## 1.0.0-rc.6 — 2026-12-29
 
 - Prevent inherited PlatformIO upload targets from running during Build. Use a consistent port for review, identification and upload.
