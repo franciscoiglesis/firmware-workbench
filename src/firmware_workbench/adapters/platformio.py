@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from ..build_options import compile_options
 from ..native import NativeProject
 from ..operations import FLAGS, UART, Command, Invocation
 from ..targets import options
@@ -81,6 +82,12 @@ def plan(settings, command: str, topic: str) -> "Invocation":
             args += ["-t", "buildprog"]
         elif command in ("clean", "report"):
             args += ["-t", "size" if command == "report" else "clean"]
+    parameters = updates = ()
+    edit = None
+    if command in ("build", "build-upload", "report", "upload"):
+        parameters, updates, edit = compile_options(
+            project, settings.environment, settings.parameters, command=command
+        )
     return Invocation(
         Path(project.executable()),
         tuple(args),
@@ -88,4 +95,7 @@ def plan(settings, command: str, topic: str) -> "Invocation":
         project.root,
         simulate,
         "" if simulate else COMMANDS[command].warning,
+        parameters=parameters,
+        updates=updates,
+        project_config=edit.after if edit else "",
     )

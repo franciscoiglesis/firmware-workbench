@@ -15,7 +15,7 @@ from textual.widgets import Button, Checkbox, Footer, Input, Log, OptionList, Se
 from textual.widgets.option_list import Option
 
 from .adapters.script import Project
-from .artifacts import Artifacts, build_report, usage
+from .artifacts import Artifacts, build_identity, build_report, usage
 from .commands import Settings
 from .device_ui import DevicePanel
 from .devices import Device
@@ -24,6 +24,7 @@ from .form import Options, Target
 from .history import History, history, record, reports
 from .native import NativeProject
 from .operations import Invocation
+from .parameter_ui import ParameterPanel
 from .preflight import Upload
 from .profiles import Profiles, default_path, local_project
 from .runner import Job
@@ -51,6 +52,7 @@ class Workbench(App):
         ("f8", "device", "Device"),
         ("f9", "artifacts", "Files"),
         ("f10", "history", "History"),
+        Binding("ctrl+b", "parameters", "Parameters", show=False, priority=True),
         Binding("ctrl+t", "transmit", "Send", show=False),
         Binding("escape", "commands", show=False),
         Binding("ctrl+q", "quit", "Quit", priority=True),
@@ -388,6 +390,22 @@ class Workbench(App):
                 title = settings.target
         self.query_one("#board", Static).update(title)
 
+    def build_warning(self, plan, settings):
+        if not plan.cwd or plan.command not in ("build", "build-upload", "upload", "report"):
+            return ""
+        files = NativeProject.read(settings.project).files(settings.environment)
+        if not files:
+            return ""
+        params = settings.plan("build").parameters if plan.command == "upload" else plan.parameters
+        identity = build_identity(files, params)
+        if identity:
+            previous = self.reports.get(identity[0])
+            if previous is not None and previous != identity[1]:
+                return "Build parameters changed. Rebuild before uploading the existing image."
+            if previous is None and params and plan.command == "upload":
+                return "Existing image parameters unknown. Rebuild to apply the current settings."
+        return ""
+
     def refresh_inputs(self):
         settings = self.form.read()
         self.refresh_header(settings)
@@ -420,7 +438,11 @@ class Workbench(App):
                 settings.validate()
                 if settings.driver == "script" and not Path(settings.script).expanduser().is_file():
                     raise ValueError("Check the script path.")
-                self.status("Live edits · F4 saves a profile · Project INI stays unchanged")
+                self.status(
+                    "Live edits · F4 saves a profile · Ctrl+B build parameters"
+                    if native
+                    else "Live edits · F4 saves a profile"
+                )
                 return
             plan = self.plan()
             self.query_one("#preview", Static).update("$ " + plan.preview)
@@ -429,16 +451,52 @@ class Workbench(App):
                 self.status(f"Running {self.job.plan.command} · F6 stops the current process")
             elif self.expanded:
                 self.status("Scroll with arrow keys · F7 returns to the workspace")
+            elif alert := self.build_warning(plan, settings):
+                self.status(alert, True)
             elif plan.warning:
                 self.status(plan.warning, True)
             else:
-                self.status("↑ ↓ Commands  ·  Tab Edit  ·  F8 Device  ·  F9 Files  ·  F10 History")
+                self.status(
+                    "↑ ↓ Commands  ·  Tab Edit  ·  Ctrl+B Parameters  ·  F8 Device  ·  F9 Files"
+                    if native
+                    else "↑ ↓ Commands  ·  Tab Edit  ·  F10 History"
+                )
         except (OSError, ValueError, RuntimeError) as error:
             self.query_one("#preview", Static).update(str(error))
             self.query_one("#preview").add_class("error")
             self.status(
                 str(error) if self.editing else "Tab Edit  ·  F3 Settings  ·  F1 Help", self.editing
             )
+
+    def action_parameters(self):
+        if isinstance(self.screen, ModalScreen):
+            return
+        if self.job:
+            self.status("Stop the current job before changing build parameters.", True)
+            return
+        settings = self.form.read()
+        if settings.driver != "pio":
+            self.status("Choose PlatformIO in F3 for build parameters.", True)
+            return
+        try:
+            panel = ParameterPanel(settings)
+        except (ValueError, OSError, RuntimeError) as exc:
+            self.status(str(exc), True)
+            return
+
+        def use(result):
+            if result is None:
+                return
+            action, values = result
+            self.form.parameters = values
+            self.last = self.form.read()
+            self.refresh_inputs()
+            if action == "save":
+                self.action_save(presets=True)
+            elif action == "project":
+                self.notify("Updated platformio.ini. Rebuild the firmware.")
+
+        self.push_screen(panel, use)
 
     def action_device(self):
         if self.job:
@@ -504,7 +562,7 @@ class Workbench(App):
         else:
             self.status("Run a command first to open its console.")
 
-    def action_save(self):
+    def action_save(self, *, presets=False):
         if self.load_error:
             self.status(self.load_error, True)
             return
@@ -513,7 +571,9 @@ class Workbench(App):
         except ValueError as error:
             self.status(str(error), True)
             return
-        self.push_screen(ProfileName(self.profiles.current_name, self.path), self.save_name)
+        self.push_screen(
+            ProfileName(self.profiles.current_name, self.path, presets=presets), self.save_name
+        )
 
     def save_name(self, name: str | None):
         if not name:
@@ -573,6 +633,8 @@ class Workbench(App):
 
     def on_button_pressed(self, event: Button.Pressed):
         match event.button.id:
+            case "parameters":
+                self.action_parameters()
             case "execute":
                 self.action_execute()
             case "stop":
@@ -591,6 +653,7 @@ class Workbench(App):
             return
         try:
             plan = self.plan()
+            alert = self.build_warning(plan, self.form.read())
             upload = None
             if plan.cwd and plan.command in ("upload", "build-upload") and not plan.simulate:
                 upload = Upload.inspect(self.form.read(), plan.command)
@@ -608,6 +671,8 @@ class Workbench(App):
                 if upload and not upload.device.adapter.port:
                     target += "\nUpload port · project setting or automatic detection"
             detail = f"{plan.warning}\n\n{target}\n$ {plan.preview}"
+            if alert:
+                detail = f"{alert}\n\n{detail}"
             if plan.command == "fuses":
                 detail += "\n\n" + Project.read(str(plan.script)).fuses
             self.push_screen(
@@ -671,6 +736,7 @@ class Workbench(App):
         if job.plan.command not in ("monitor", "help", "status", "ports"):
             try:
                 report = None
+                build = None
                 if (
                     job.plan.cwd
                     and code == 0
@@ -679,9 +745,12 @@ class Workbench(App):
                 ):
                     files = NativeProject.read(str(job.plan.cwd)).files(settings.environment)
                     report = build_report(files, self.console_log.lines)
+                    build = build_identity(files, job.plan.parameters)
+                    if build:
+                        self.reports[build[0]] = build[1]
                     if report:
                         self.reports[report[0]] = report[1]
-                        self.refresh_inputs()
+                    self.refresh_inputs()
                 record(
                     self.history_path,
                     settings.target,
@@ -691,6 +760,7 @@ class Workbench(App):
                     monotonic() - started,
                     settings.dry_run,
                     report,
+                    build,
                 )
             except (ValueError, OSError) as error:
                 self.status(f"History unavailable · {error}", True)

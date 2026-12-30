@@ -96,6 +96,7 @@ class Options(VerticalScroll):
     def compose(self) -> ComposeResult:
         yield Static(id="heading", classes="heading")
         yield Static(id="description", classes="muted", markup=False)
+        yield Button("Build parameters  Ctrl+B", id="parameters", compact=True)
         yield Static("Trusted Python script", classes="section settings-only legacy")
         yield Input(
             id="script",
@@ -153,6 +154,9 @@ class Options(VerticalScroll):
             "Project / auto" if native else "Programmer port"
         )
         keys = spec.options
+        self.query_one("#parameters").display = native and (
+            editing or command in ("build", "build-upload", "upload", "report")
+        )
         self.query_one("#heading", Static).update("Settings" if editing else spec.title)
         self.query_one("#description", Static).update(spec.description)
         self.query_one("#description").display = not editing
@@ -183,15 +187,17 @@ class Options(VerticalScroll):
 
     def load(self, settings: Settings):
         self.sync_rates(settings.driver == "pio")
+        self.parameters = dict(settings.parameters)
         self.target = self.app.query_one(Target)
         self.target.load(settings)
         for field in fields(settings):
-            if field.name in ("driver", "project", "environment"):
+            if field.name in ("driver", "project", "environment", "parameters"):
                 continue
             self.query_one("#" + field.name).value = getattr(settings, field.name)
 
     def read(self) -> Settings:
         data = dict(
+            parameters=dict(self.parameters),
             driver=self.target.query_one("#driver", Select).value,
             project=self.target.query_one("#project_path", Input).value.strip(),
             environment=self.target.query_one("#environment", Select).value,

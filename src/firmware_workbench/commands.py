@@ -2,7 +2,7 @@
 
 import math
 import os
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from .adapters import platformio, script
@@ -28,6 +28,7 @@ class Settings:
     quiet: bool = False
     verbose: bool = False
     dry_run: bool = False
+    parameters: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
         if not self.driver:
@@ -52,12 +53,24 @@ class Settings:
 
     def validate(self, command: str | None = None) -> None:
         """Allow incomplete profiles, checking required ports only at invocation."""
-        for field in fields(self):
-            value = getattr(self, field.name)
-            if type(value) is not type(field.default):
-                raise ValueError(f"Invalid type for {field.name}.")
+        for entry in fields(self):
+            value = getattr(self, entry.name)
+            if entry.name == "parameters":
+                if not isinstance(value, dict) or not all(
+                    isinstance(k, str)
+                    and isinstance(v, str)
+                    and k.isidentifier()
+                    and len(k) <= 96
+                    and len(v) <= 256
+                    and v.isprintable()
+                    for k, v in value.items()
+                ):
+                    raise ValueError("Invalid build parameters.")
+                continue
+            if type(value) is not type(entry.default):
+                raise ValueError(f"Invalid type for {entry.name}.")
             if isinstance(value, str) and not value.isprintable() and value:
-                raise ValueError(f"Invalid control character in {field.name}.")
+                raise ValueError(f"Invalid control character in {entry.name}.")
         if self.driver not in ("pio", "script"):
             raise ValueError("Choose a supported project type.")
         if command and command not in self.catalog:

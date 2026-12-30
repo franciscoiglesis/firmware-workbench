@@ -20,6 +20,7 @@ def record(
     seconds: float,
     simulated: bool,
     report=None,
+    build=None,
 ):
     entry = dict(
         time=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -30,6 +31,7 @@ def record(
         seconds=round(seconds, 2),
         simulated=simulated,
         report=report,
+        build=build,
     )
     with locked(path):
         lines = []
@@ -44,7 +46,7 @@ def record(
                     old = json.loads(line)
                     if (
                         not isinstance(old, dict)
-                        or old.keys() != entry.keys()
+                        or old.keys() | {"build"} != entry.keys()
                         or not isinstance(old["simulated"], bool)
                         or not isinstance(old["seconds"], (int, float))
                         or any(
@@ -69,9 +71,17 @@ def reports(path: Path) -> dict[str, str]:
         return result
     for line in lines:
         try:
-            key, report = json.loads(line)["report"]
-            if isinstance(key, str) and isinstance(report, str):
-                result[key] = report
+            entry = json.loads(line)
+            if not isinstance(entry, dict):
+                continue
+            for name in ("report", "build"):
+                pair = entry.get(name)
+                if (
+                    isinstance(pair, list)
+                    and len(pair) == 2
+                    and all(isinstance(i, str) for i in pair)
+                ):
+                    result[pair[0]] = pair[1]
         except (TypeError, KeyError, ValueError, RecursionError):
             continue
     return result

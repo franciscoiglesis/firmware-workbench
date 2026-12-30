@@ -3,7 +3,7 @@
 import shlex
 import shutil
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 LEVELS = ("OFF", "INFO", "DEBUG", "TRACE")
@@ -34,6 +34,9 @@ class Invocation:
     cwd: Path | None = None
     simulate: bool = False
     warning: str = ""
+    parameters: tuple[tuple[str, str], ...] = ()
+    updates: tuple[tuple[str, str], ...] = ()
+    project_config: str = field(default="", repr=False)
 
     @property
     def command(self) -> str:
@@ -55,4 +58,14 @@ class Invocation:
     @property
     def preview(self) -> str:
         prefix = "[dry-run] " if self.simulate else ""
-        return prefix + shlex.join([self.script.name, *self.args])
+        description = prefix + shlex.join([self.script.name, *self.args])
+        if self.project_config:
+            description += " --project-conf <temporary>"
+        links = [f"{k}={v}" for k, v in self.updates if (k, v) not in self.parameters]
+        if links:
+            description += " · Programmer " + "  ".join(links)
+        if self.parameters:
+            description += "\nBuild · " + "  ".join(
+                f"{key}={value}" for key, value in self.parameters
+            )
+        return description

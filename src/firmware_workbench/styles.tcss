@@ -146,3 +146,13 @@ Target, #native-target { height: auto; }
 #device-panel Input { margin: 1 0 0 0; }
 #device-panel .heading { height: auto; max-height: 2; }
 #capability { margin-top: 1; }
+#parameters { width: 100%; height: 1; margin-bottom: 1; color: $mint; }
+#parameter-panel { height: 92%; }
+#parameter-panel .heading { margin: 0 0 1 0; }
+#parameter-list { height: 1fr; max-height: 100%; margin-top: 1; }
+.parameter-line { height: 1; margin-top: 1; }
+.parameter-line Label { width: 40%; text-overflow: ellipsis; text-wrap: nowrap; }
+.parameter-line Input, .parameter-line Checkbox, .parameter-line Select { margin: 0; width: 1fr; }
+.parameter-line Button { margin: 0 0 0 1; width: 8; height: 1; color: $mint; }
+#parameter-error { height: auto; max-height: 3; }
+#parameter-panel .buttons Button { height: 1; min-height: 1; margin-left: 1; }

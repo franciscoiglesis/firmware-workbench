@@ -40,10 +40,11 @@ class Confirm(ModalScreen[bool]):
 class ProfileName(ModalScreen[str]):
     BINDINGS = [("escape", "dismiss", "Cancel")]
 
-    def __init__(self, current: str, path: Path):
+    def __init__(self, current: str, path: Path, *, presets=False):
         super().__init__()
         self.current = current
         self.path = path
+        self.presets = presets
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
@@ -54,10 +55,20 @@ class ProfileName(ModalScreen[str]):
                 else "Enter a name to save this session as a profile."
             )
             yield Input(self.current, id="name", max_length=32, compact=True)
+            if self.presets:
+                with Horizontal(classes="buttons"):
+                    for name in ("Development", "Production", "Diagnostics"):
+                        yield Button(name, id="preset-" + name.lower(), classes="preset")
             yield Static(str(self.path), id="save-path", markup=False, classes="muted")
             with Horizontal(classes="buttons"):
                 yield Button("Cancel", id="cancel")
                 yield Button("Save", id="accept", classes="primary")
+
+    @on(Button.Pressed, ".preset")
+    def choose_name(self, event):
+        field = self.query_one("#name", Input)
+        field.value = str(event.button.label)
+        field.focus()
 
     @on(Button.Pressed, "#cancel")
     def cancel(self):
@@ -108,6 +119,7 @@ F2  Focus commands     F3  Open or close settings
 F4  Save profile      F5  Run      F6  Stop
 F7  Expand the log   F8  Device tools
 F9  Build files      F10 Activity history
+Ctrl+B  Build parameters for the selected PlatformIO environment
 Tab / Shift+Tab  Move between controls
 Enter / Space  Activate a button or choice
 Esc  Close a dialog or return to commands
@@ -128,6 +140,8 @@ External script connects a compatible Python command-line tool. Its controls and
 F8 lists operations and explains any missing requirements. Reads may reset the device. For a write, check the device ID and proposed bytes before typing the MCU. A backup is saved before writing. F9 shows image hashes and memory usage. F10 lists the last 200 build and device operations.
 
 [b]Build and programming[/b]
+Ctrl+B shows detected defaults, overrides and generated fields. Use Ctrl+Enter for this session or F4 to save a named profile. Reset restores inherited values. Write INI requires confirmation. Rebuild after parameter changes. Upload only uses the previous image.
+
 Inherit leaves build settings to the selected script. Upload speed is the PC-to-programmer link. Upload HEX uses the previous build. Build + upload requires a successful build. A reset may activate board outputs. Review the project's service procedure first.
 
 [b]Monitor[/b]

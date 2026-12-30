@@ -75,7 +75,9 @@ def project_path(root: Path, config: ConfigParser, value: str) -> Path:
     return root / Path(value).expanduser()
 
 
-def options(config: ConfigParser, environment: str) -> dict[str, str]:
+def options(
+    config: ConfigParser, environment: str, *, expand_environment: bool = True
+) -> dict[str, str]:
     result = section_options(config, "env:" + environment)
     if port := os.getenv("PLATFORMIO_UPLOAD_PORT"):
         result["upload_port"] = port
@@ -90,7 +92,7 @@ def options(config: ConfigParser, environment: str) -> dict[str, str]:
         if group == "this":
             return result.get(field, match[0])
         if group == "sysenv":
-            return os.getenv(field, match[0])
+            return os.getenv(field, match[0]) if expand_environment else match[0]
         return section_options(config, group).get(field, match[0])
 
     for key, value in result.items():

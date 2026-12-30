@@ -1,6 +1,7 @@
 """Browse local build outputs without executing a toolchain."""
 
 import hashlib
+import json
 import re
 import struct
 from pathlib import Path
@@ -65,6 +66,19 @@ def image_key(files):
         return f"{elf}:{digest(elf)}"
     except OSError:
         return ""
+
+
+def build_identity(files, parameters):
+    """Remember effective options for the exact binaries, without storing raw values."""
+    binaries = [f for f in files if f.suffix.lower() in (".hex", ".bin")]
+    if not binaries:
+        binaries = [f for f in files if f.suffix.lower() == ".elf"]
+    if not binaries:
+        return None
+    hashes = [(str(f), digest(f)) for f in sorted(binaries)]
+    key = hashlib.sha256(json.dumps(hashes).encode()).hexdigest()
+    stamp = hashlib.sha256(json.dumps(parameters).encode()).hexdigest()
+    return "parameters/" + key, stamp
 
 
 def build_report(files, lines):

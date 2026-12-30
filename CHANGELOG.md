@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — 2026-12-29
+
+- Press Ctrl+B in a PlatformIO project to inspect compile-time inputs, their origins and generated fields. Discovery reads local C/C++ defaults, INI settings and Python hook syntax without running the hooks.
+- Edit choices, integers, switches and strings. Describe project-specific inputs with an optional `fwbench.toml`. Use values for one session, keep named profiles per environment or review a diff before updating `platformio.ini`.
+- Preview effective inputs before running. Apply compiler settings only to builds and keep supported programmer speed overrides separate.
+- Warn when a local image was built with different parameters. Save fingerprints in the activity journal without recording raw parameter values.
+
 ## 1.0.0 — 2026-12-29
 
 First stable release of Firmware Workbench. Build and upload PlatformIO projects, inspect firmware, review device operations and monitor a serial port from one terminal.

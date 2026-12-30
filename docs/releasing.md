@@ -1,6 +1,6 @@
 # Release preparation
 
-Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.0.0` and `v1.0.0`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
+Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.1.0` and `v1.1.0`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
 
 Test current commands and data formats with profiles and backups created by the build under test. Keep checks for damaged data, incorrect targets and simulator backups used on physical devices.
 
@@ -9,7 +9,7 @@ Test current commands and data formats with profiles and backups created by the 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.0.0
+out=dist/v1.1.0
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -27,15 +27,15 @@ Use a separate environment on each target architecture. This example uses uv wit
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_workbench-1.0.0-py3-none-any.whl" \
+  --with "$out/firmware_workbench-1.1.0-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-workbench-1.0.0-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-workbench-1.1.0-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
 
 - Linux builds produce a single ELF for x86-64 or ARM64. Test on a compatible glibc system with zlib and an executable temporary directory.
-- Windows x64 builds produce an unsigned EXE. Confirm the file version and record where the checks ran. Native Windows validation includes launching from PowerShell and Explorer and checking F6 cancellation with child processes. The 1.0.0 EXE is available for community testing after checks under Wine only.
+- Windows x64 builds produce an unsigned EXE. Confirm the file version and record where the checks ran. Native Windows validation includes launching from PowerShell and Explorer and checking F6 cancellation with child processes. The 1.1.0 EXE is available for community testing after checks under Wine only.
 - macOS builds require the Xcode command-line tools. Build on Apple silicon and Intel separately. The ZIP contains an ad hoc signed app targeting macOS 15+. Verify that Finder opens the program in Terminal.
 
 ### Local Arch package
@@ -52,9 +52,13 @@ pacman -Qlp "$PKGDEST"/*.pkg.tar.zst
 
 Extract the package in a temporary directory with `bsdtar -xf` and run its `usr/bin/firmware-workbench --self-test`. Use `pacman -R firmware-workbench` with administrator privileges to remove an installed copy.
 
-### Community downloads for 1.0.0
+### Community downloads for 1.1.0
 
-The public Arch package omits `.BUILDINFO` and its `.MTREE` entry. Compare every installed file, permission and link with the original package and check the public copy with `pacman -Qip`. The Windows and Arch downloads have a separate `SHA256SUMS-community` manifest. The annotated `v1.0.0` tag records the digest of the original `SHA256SUMS`, which stays unchanged.
+The public Arch package omits `.BUILDINFO` and its `.MTREE` entry. Compare every installed file, permission and link with the original package and check the public copy with `pacman -Qip`. Include the public Arch package and the unsigned Windows executable in the release checksum manifest. Document the environments used to test them and any native checks still pending.
+
+## Build parameters
+
+Open a disposable project with a guarded default and a local pre-build hook. Change the values with Ctrl+B, save a profile and check the build output. Confirm the original INI is byte-identical. Review a Write INI diff, cancel it and then repeat with confirmation. Check inherited options and confirm the previous image warning after changing a value. See the [parameter guide](parameters.md).
 
 ## Final checks
 
@@ -70,7 +74,7 @@ Save a profile with test ports for one project. Launch from another valid projec
 
 Review the diff and commit the tested source. Use an annotated tag. For a stable release, update the version, classifier, examples and changelog before building. Repeat the checks and rebuild every asset from the stable source. Push the branch and the stable tag, then upload the verified packages and checksum manifest to a draft GitHub release. Compare the uploaded files with the manifest before publishing. Check the public downloads after publication.
 
-## 1.0.0 validation matrix
+## Platform validation matrix
 
 Run the Linux suite on x86-64 with CPython 3.11 and 3.14. Use PlatformIO Core 6.2.0 to compile the following environments locally using F5. Check the F9 reports and F10 events for each build.
 

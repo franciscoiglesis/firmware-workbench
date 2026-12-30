@@ -8,6 +8,8 @@ import signal
 import sys
 from collections.abc import Callable
 from contextlib import suppress
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from .operations import Invocation
 
@@ -37,10 +39,20 @@ class Job:
             display(self.plan.preview + "\n")
             return 0
         argv = self.plan.argv
+        if self.plan.project_config:
+            with TemporaryDirectory(prefix="fwbench-") as folder:
+                config = Path(folder) / "platformio.ini"
+                config.write_bytes(self.plan.project_config.encode("utf-8"))
+                return await self.run([*argv, "--project-conf", str(config)], display)
+        return await self.run(argv, display)
+
+    async def run(self, argv, display):
         external = getattr(sys, "frozen", False) and argv[0] != sys.executable
+        environment = external_environment() if external else os.environ.copy()
+        environment.update(self.plan.updates)
         self.process = process = await asyncio.create_subprocess_exec(
             *argv,
-            env=external_environment() if external else None,
+            env=environment,
             cwd=self.plan.cwd,
             stdin=asyncio.subprocess.PIPE
             if self.plan.native_command == "monitor"

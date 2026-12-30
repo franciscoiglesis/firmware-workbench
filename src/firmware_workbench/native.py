@@ -29,8 +29,22 @@ class NativeProject:
         self.check(environment)
         return TargetInfo.read(self.root, self.config, environment)
 
+    def parameters(self, environment: str):
+        from .parameters import discover
+
+        self.check(environment)
+        return discover(self, environment)
+
+    def review_parameters(self, environment, values):
+        from .build_options import compile_options
+
+        _, _, edit = compile_options(self, environment, values, persist=True)
+        if not edit or edit.before == edit.after:
+            raise ValueError("No project changes to apply.")
+        return edit
+
     @classmethod
-    def read(cls, folder: str) -> "NativeProject":
+    def read(cls, folder: str, *, ini_text: str | None = None) -> "NativeProject":
         root = project_root(folder)
         config = configparser.ConfigParser(inline_comment_prefixes=("#", ";"))
         seen = set()
@@ -43,8 +57,11 @@ class NativeProject:
             seen.add(canonical)
             if not path.is_file():
                 raise ValueError(f"Cannot read platformio.ini · Expected a regular file at {path}")
-            with path.open(encoding="utf-8") as source:
-                config.read_file(source)
+            if ini_text is not None and path == root / "platformio.ini":
+                config.read_string(ini_text, source=str(path))
+            else:
+                with path.open(encoding="utf-8") as source:
+                    config.read_file(source)
             settings = section_options(config, "platformio")
             # One variable can expand to a list of files, each with its own targets.
             patterns = expand_value(root, config, settings.get("extra_configs", ""))

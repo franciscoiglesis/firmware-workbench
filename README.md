@@ -4,25 +4,25 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P build and simulated upload preview](docs/workspace.png)
 
-## Install Firmware Workbench 1.0.0
+## Install Firmware Workbench 1.1.0
 
-Download a package and [SHA256SUMS](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/SHA256SUMS) from the [1.0.0 release](https://github.com/franciscoiglesis/firmware-workbench/releases/tag/v1.0.0). On Linux, run `sha256sum --check --ignore-missing SHA256SUMS` in the download folder and check that your file reports `OK`. On Windows, compare the output of `Get-FileHash .\firmware-workbench-1.0.0-offline.zip` with the matching entry.
+Download a package and [SHA256SUMS](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.1.0/SHA256SUMS) from the [1.1.0 release](https://github.com/franciscoiglesis/firmware-workbench/releases/tag/v1.1.0). On Linux, run `sha256sum --check --ignore-missing SHA256SUMS` in the download folder and check that your file reports `OK`. On Windows, compare the output of `Get-FileHash .\firmware-workbench-1.1.0-offline.zip` with the matching entry.
 
 | Download | How to start |
 | --- | --- |
-| [Linux x86-64 executable](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware-workbench-1.0.0-linux-x86_64) | Run `chmod +x firmware-workbench-1.0.0-linux-x86_64`, then `./firmware-workbench-1.0.0-linux-x86_64`. Python is bundled. |
-| [Python wheel](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware_workbench-1.0.0-py3-none-any.whl) | Run `pipx install ./firmware_workbench-1.0.0-py3-none-any.whl`, then `fwbench`. |
-| [Offline ZIP](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware-workbench-1.0.0-offline.zip) | Extract the archive, enter the extracted folder and run `python3 start.py` or `py -3 start.py` on Windows. The ZIP includes the Python dependencies. |
-| [Source archive](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware_workbench-1.0.0.tar.gz) | Extract the archive and follow the [source installation](#start-from-source) steps. |
+| [Linux x86-64 executable](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.1.0/firmware-workbench-1.1.0-linux-x86_64) | Run `chmod +x firmware-workbench-1.1.0-linux-x86_64`, then `./firmware-workbench-1.1.0-linux-x86_64`. Python is bundled. |
+| [Python wheel](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.1.0/firmware_workbench-1.1.0-py3-none-any.whl) | Run `pipx install ./firmware_workbench-1.1.0-py3-none-any.whl`, then `fwbench`. |
+| [Offline ZIP](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.1.0/firmware-workbench-1.1.0-offline.zip) | Extract the archive, enter the extracted folder and run `python3 start.py` or `py -3 start.py` on Windows. The ZIP includes the Python dependencies. |
+| [Source archive](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.1.0/firmware_workbench-1.1.0.tar.gz) | Extract the archive and follow the [source installation](#start-from-source) steps. |
 
 ### Additional downloads for community testing
 
-Both packages are unsigned. Verify these two downloads against [SHA256SUMS-community](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/SHA256SUMS-community).
+Both packages are unsigned. Use the same checksum manifest as the other downloads.
 
 | Download | How to start |
 | --- | --- |
-| [Windows x64 executable](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware-workbench-1.0.0-windows-x64.exe) | In PowerShell, compare `Get-FileHash .\firmware-workbench-1.0.0-windows-x64.exe` with the manifest. Run `.\firmware-workbench-1.0.0-windows-x64.exe --self-test`, then run it without arguments. Tested under Wine only. Native Windows feedback is welcome. |
-| [Arch Linux x86-64 package](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware-workbench-1.0.0-1-x86_64.pkg.tar.zst) | Run `sha256sum --check --ignore-missing SHA256SUMS-community` and confirm the package reports `OK`. Install with `sudo pacman -U ./firmware-workbench-1.0.0-1-x86_64.pkg.tar.zst`. Run `fwbench --self-test` as a regular user, then `fwbench`. |
+| [Windows x64 executable](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.1.0/firmware-workbench-1.1.0-windows-x64.exe) | In PowerShell, compare `Get-FileHash .\firmware-workbench-1.1.0-windows-x64.exe` with the manifest. Run `.\firmware-workbench-1.1.0-windows-x64.exe --self-test`, then run it without arguments. Tested under Wine only. Native Windows feedback is welcome. |
+| [Arch Linux x86-64 package](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.1.0/firmware-workbench-1.1.0-1-x86_64.pkg.tar.zst) | Run `sha256sum --check --ignore-missing SHA256SUMS` and confirm the package reports `OK`. Install with `sudo pacman -U ./firmware-workbench-1.1.0-1-x86_64.pkg.tar.zst`. Run `fwbench --self-test` as a regular user, then `fwbench`. |
 
 Please [report results](https://github.com/franciscoiglesis/firmware-workbench/issues) with the package name, OS version, terminal and steps to reproduce any problem. Remove private paths, credentials and device data from logs.
 
@@ -72,10 +72,17 @@ Check the header before using hardware. The project, environment, MCU, clock, pr
 | F8 | Identify hardware and review memory operations |
 | F9 | Browse build files, hashes and memory usage |
 | F10 | Review local activity |
+| Ctrl+B | Inspect and edit build parameters for the active PlatformIO environment |
 | Ctrl+T | Send a line, plain text or hex bytes during a serial session |
 | Ctrl+Q | Quit after handling active jobs and unsaved edits |
 
 Start with **Build** and **Dry run** to inspect the command without invoking the toolchain. Turn off Dry run to compile. When the environment defines [default targets](https://docs.platformio.org/en/latest/projectconf/sections/env/options/build/targets.html), **Build** explicitly requests `buildprog` to avoid an inherited upload. **Build + upload** uses the project's upload target. **Upload only** requires an existing image, combines `nobuild` and `upload` and disables automatic cleanup. See [upload checks](docs/devices.md#before-an-upload). The project must support the requested targets. **Size report** may build files. **Clean** deletes build outputs after confirmation.
+
+## Build parameters
+
+Press **Ctrl+B** to see the settings detected for your PlatformIO environment. Each row shows the source and default. Change a value, press **Ctrl+Enter** to use it in this session and check the preview under **Build**. Press **F4** to keep a named profile such as Development, Diagnostics or Production. **Write INI** shows a diff and asks for confirmation before changing the active environment.
+
+Changing compiler settings requires a rebuild. **Upload only** keeps the existing image. A warning appears when the selected parameters differ from a recorded build of those files. The [build parameters guide](docs/parameters.md) explains discovery, scope, reset controls and optional `fwbench.toml` definitions.
 
 ## Profiles and migration
 
