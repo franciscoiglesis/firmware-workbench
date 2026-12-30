@@ -148,8 +148,8 @@ class NativeProject:
         return sorted(files)
 
     def artifacts(self, environment: str) -> str:
-        files = self.files(environment)
-        return (
-            "\n".join(f"{file.name:<18} {file.stat().st_size:>10,} bytes" for file in files)
-            or "No build files yet."
-        )
+        return file_listing(self.files(environment)) or "No build files yet."
+
+
+def file_listing(files):
+    return "\n".join(f"{file.name:<18} {file.stat().st_size:>10,} bytes" for file in files)

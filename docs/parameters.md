@@ -76,4 +76,14 @@ Profiles are plain text. Keep credentials out of parameters, presets, labels and
 
 **Build**, **Build + upload** and **Size report** can compile code. **Upload only** requests the existing firmware without recompiling it. Programmer speed applies only to upload operations. Monitor baud is independent of firmware UART configuration.
 
-After a parameter change, rebuild before programming. The workbench compares the selected values with recorded successful builds of matching HEX or BIN files, falling back to ELF when necessary. If a matching record is unavailable, it cannot confirm which options produced an existing image. A match does not verify the current source tree or the contents of a connected device.
+In **Upload only**, check the image name, size, short SHA-256 and local time above the log. The panel shows up to three build values, prioritizing those that differ from the current settings. **Ctrl+P** and **Details** in the upload confirmation show the full list and image hashes. Ctrl+B edits the next build. Rebuild to apply those changes.
+
+**Built** gives the time of a recorded successful build. **Modified** gives the file timestamp when no build time is available. Older versions recorded only a fingerprint. For those builds, the workbench can show the values if the current effective parameters match that fingerprint. **Build parameters unavailable** means there is no confirmed list. **No build parameters** means the workbench recorded an empty list.
+
+## Private build records
+
+When a successful project command writes a firmware image, the workbench saves its effective compilation parameters and completion time. Failed runs, dry runs, uploads of an existing image and commands that leave the application image untouched preserve the previous record. The workbench matches the project, environment, file paths and SHA-256 hashes, including companion images. It uses the application ELF if there is no application HEX or BIN.
+
+The recorded values include detected defaults and overrides used for that build. Generated values and programmer options are excluded. Project scripts may change compiler inputs independently. A match does not verify the current source tree or the contents of a connected device.
+
+Each configuration has a separate `builds-*.json` file under `$XDG_STATE_HOME/firmware-workbench/`, defaulting to `~/.local/state/firmware-workbench/`. It holds the latest record for up to 200 distinct images. Values are stored in plain text. Keep credentials out of build parameters. On POSIX the directory and file are accessible only to the owner. If storage is unsafe or inside the project, the workbench reports the problem and skips the write. F10 history continues to store only fingerprints for these parameters.

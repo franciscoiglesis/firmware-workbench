@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 — 2026-12-30
+
+- Show the firmware, size, timestamp, short SHA-256 and recorded build parameters in **Upload only**. See all parameters with Ctrl+P.
+- Keep private build records outside the project so the values survive profile changes and restarts.
+- Start **Bulk upload** with a seven-second pause. **Retry indefinitely** keeps its one-second pause.
+
 ## 1.4.0 — 2026-12-30
 
 - Select **Bulk upload** in PlatformIO **Upload only** to repeat after both success and recoverable failure. Set the pause beside the checkbox and stop with F6.

@@ -68,17 +68,41 @@ def image_key(files):
         return ""
 
 
+def parameter_stamp(parameters):
+    return hashlib.sha256(json.dumps(parameters).encode()).hexdigest()
+
+
+def build_outputs(files):
+    """Prefer application HEX or BIN, keeping companion files in the fingerprint."""
+    extensions = {".hex", ".bin"}
+    if not any(f.suffix.lower() in extensions for f in application_images(files)):
+        extensions.add(".elf")
+    return sorted(f for f in files if f.suffix.lower() in extensions)
+
+
+def output_versions(files):
+    versions = {}
+    for path in application_images(build_outputs(files)):
+        info = path.stat()
+        versions[path] = (info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size)
+    return versions
+
+
+def build_hashes(files):
+    return {path: digest(path) for path in build_outputs(files)}
+
+
 def build_identity(files, parameters):
-    """Remember effective options for the exact binaries, without storing raw values."""
-    binaries = [f for f in files if f.suffix.lower() in (".hex", ".bin")]
-    if not binaries:
-        binaries = [f for f in files if f.suffix.lower() == ".elf"]
-    if not binaries:
+    return fingerprint(build_hashes(files), parameters)
+
+
+def fingerprint(hashes, parameters):
+    """Keep raw parameter values out of the activity journal."""
+    if not hashes:
         return None
-    hashes = [(str(f), digest(f)) for f in sorted(binaries)]
-    key = hashlib.sha256(json.dumps(hashes).encode()).hexdigest()
-    stamp = hashlib.sha256(json.dumps(parameters).encode()).hexdigest()
-    return "parameters/" + key, stamp
+    pairs = [(str(f), value) for f, value in hashes.items()]
+    key = hashlib.sha256(json.dumps(pairs).encode()).hexdigest()
+    return "parameters/" + key, parameter_stamp(parameters)
 
 
 def build_report(files, lines):
@@ -208,7 +232,7 @@ def validate_hex(data: bytes, capacity: int = 0) -> int:
     return total
 
 
-def image_hashes(files: list[Path], capacity: int = 0) -> dict[Path, str]:
+def application_images(files):
     candidates = [
         path
         for path in files
@@ -218,7 +242,11 @@ def image_hashes(files: list[Path], capacity: int = 0) -> dict[Path, str]:
     ]
     if any(p.stem == "firmware" for p in candidates):
         candidates = [p for p in candidates if p.stem == "firmware"]
-    if not candidates or len({p.stem for p in candidates}) != 1:
+    return candidates
+
+
+def image_hashes(files: list[Path], capacity: int = 0) -> dict[Path, str]:
+    if len({p.stem for p in application_images(files)}) != 1:
         raise ValueError(
             "No unambiguous firmware image found. Build the selected environment first."
         )

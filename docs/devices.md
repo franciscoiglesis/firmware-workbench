@@ -30,7 +30,7 @@ In PlatformIO **Upload only**, choose one repeat mode or leave both off for a si
 | **Retry indefinitely** | Wait one second and retry | Stop |
 | **Bulk upload** | Wait the selected interval and retry | Wait the same interval and upload again |
 
-The bulk interval starts when each attempt ends. Enter a positive number of seconds beside **Bulk upload**. The default is `1`. Fractions such as `2.5` are allowed. Choose enough time to move the programmer between compatible boards. **A board left connected can be written again.** Bulk upload has its own confirmation preference.
+The bulk interval starts when each attempt ends. Enter a positive number of seconds beside **Bulk upload**. The default is `7`. Fractions such as `2.5` are allowed. Choose enough time to move the programmer between compatible boards. **A board left connected can be written again.** Bulk upload has its own confirmation preference.
 
 Press **F6** during a pause to stop immediately. Interrupting active programming asks for confirmation. F10 records one event with the attempt count. The bulk result counts successful uploads, even if several went to the same board.
 

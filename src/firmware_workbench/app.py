@@ -14,7 +14,19 @@ from textual.widgets import Button, Checkbox, Footer, Input, Log, OptionList, Se
 from textual.widgets.option_list import Option
 
 from .adapters.script import Project
-from .artifacts import Artifacts, build_identity, build_report, usage
+from .artifacts import (
+    Artifacts,
+    application_images,
+    build_hashes,
+    build_identity,
+    build_outputs,
+    build_report,
+    fingerprint,
+    output_versions,
+    parameter_stamp,
+    usage,
+)
+from .builds import Build, BuildStore, describe_build
 from .commands import Settings
 from .confirmations import ROUTINE, Confirmations
 from .console import Prompt, UploadProgress, command, display
@@ -23,7 +35,7 @@ from .devices import Device
 from .dialogs import Confirm, ConnectionPicker, Guide, Preview, ProfileName, Transmit
 from .form import Options, Target
 from .history import History, history, record, reports
-from .native import NativeProject
+from .native import NativeProject, file_listing
 from .operations import Command, Invocation
 from .parameter_ui import ParameterPanel
 from .ports import listing
@@ -122,6 +134,7 @@ class Workbench(App):
     ):
         super().__init__()
         self.path = config or default_path()
+        self.builds = BuildStore(self.path)
         self.confirmations = Confirmations(self.path)
         journal = (
             "history.jsonl"
@@ -168,6 +181,7 @@ class Workbench(App):
         self.monitor_output = False
         self.board_info = None
         self.build_alert = ""
+        self.upload_details = ""
         self.output_target = None
         self.output_command = ""
         self.progress = None
@@ -194,6 +208,7 @@ class Workbench(App):
                         yield Button("Back   F3", id="back")
                         yield Button("Save as   F4", id="save-as", classes="primary")
                 with Vertical(id="result"):
+                    yield Static(id="upload-build", markup=False)
                     with VerticalScroll(id="overview"):
                         with Vertical(id="profiles"):
                             yield Target()
@@ -344,6 +359,7 @@ class Workbench(App):
         self.set_class(bool(self.job), "running")
         self.set_class(self.editing, "editing")
         self.set_class(self.expanded, "expanded")
+        self.query_one("#upload-build").display = False
         self.query_one("#overview").display = self.editing or not self.has_output
         self.query_one("#console-pane").display = self.has_output and not self.editing
         self.query_one(Prompt).display = not self.editing and not self.job
@@ -498,8 +514,15 @@ class Workbench(App):
                 return
             if not self.has_output:
                 files = project.files(settings.environment)
-                show("files-title", "Build files")
-                show("artifacts", project.artifacts(settings.environment))
+                if self.command == "upload":
+                    primary = application_images(build_outputs(files))
+                    other = file_listing(path for path in files if path not in primary)
+                    if other:
+                        show("files-title", "Other build files")
+                        show("artifacts", other)
+                else:
+                    show("files-title", "Build files")
+                    show("artifacts", file_listing(files) or "No build files yet.")
                 if any(f.suffix.lower() == ".elf" for f in files):
                     memory = usage(files, target, self.reports)
                     show("note", memory.replace("   RAM ", "\nRAM "))
@@ -550,16 +573,41 @@ class Workbench(App):
         board.update(title)
         board.tooltip = Text(title)
 
-    def build_warning(self, plan, settings):
+    def review_build(self, plan, settings, upload=None):
         if not plan.cwd or plan.command not in ("build", "build-upload", "upload", "report"):
             return ""
-        files = NativeProject.read(settings.project).files(settings.environment)
-        if not files:
-            return ""
-        params = settings.plan("build").parameters if plan.command == "upload" else plan.parameters
-        identity = build_identity(files, params)
+        uploading = plan.command == "upload"
+        if uploading and upload:
+            hashes = {path: upload.images[path] for path in build_outputs(upload.images)}
+        else:
+            files = NativeProject.read(settings.project).files(
+                settings.environment, for_upload=uploading
+            )
+            hashes = build_hashes(files)
+        params = settings.plan("build").parameters if uploading and hashes else plan.parameters
+        identity = fingerprint(hashes, params)
+        previous = self.reports.get(identity[0]) if identity else None
+        if uploading:
+            build = None
+            if identity:
+                try:
+                    build = self.builds.find(settings, identity[0])
+                except (OSError, ValueError, RuntimeError):
+                    pass  # An unavailable private record must not block a reviewed upload.
+                if build:
+                    previous = parameter_stamp(build.parameters)
+                elif previous == identity[1]:
+                    # Older versions stored only a fingerprint of the effective parameters.
+                    build = Build("", params)
+            summary, details = describe_build(hashes, build, params)
+            panel = self.query_one("#upload-build", Static)
+            panel.update(summary)
+            panel.display = not self.expanded
+            images = upload.images if upload else hashes
+            self.upload_details = "\n\n".join(
+                [details, *(f"{path}\nSHA-256 {value}" for path, value in images.items())]
+            )
         if identity:
-            previous = self.reports.get(identity[0])
             if previous is not None and previous != identity[1]:
                 return "Build parameters changed. Rebuild before uploading the existing image."
             if previous is None and params and plan.command == "upload":
@@ -612,6 +660,7 @@ class Workbench(App):
                 preview.update("Turn off Dry run in F3." if settings.dry_run else spec.description)
                 return
             if not quick:
+                self.query_one("#upload-build").display = False
                 self.show_project(settings)
             if not settings.target:
                 preview.update("F3  Choose a project or script")
@@ -629,7 +678,7 @@ class Workbench(App):
                     raise ValueError(reason)
             else:
                 plan = self.plan()
-                self.build_alert = self.build_warning(plan, settings)
+                self.build_alert = self.review_build(plan, settings)
             summary = spec.description
             if dry:
                 summary = (
@@ -654,7 +703,7 @@ class Workbench(App):
         finally:
             self.refresh_header(settings)
 
-    def preview_text(self, plan, upload=None):
+    def preview_text(self, plan):
         settings = self.form.read()
         location = plan.cwd or (
             plan.script if settings.driver == "script" else settings.target_path()
@@ -666,15 +715,18 @@ class Workbench(App):
             lines.append(f"Capture · {Path(settings.output).expanduser().absolute()}")
         if plan.warning:
             lines.append(plan.warning)
-        if upload:
-            lines.extend(f"{path}\nSHA-256 {digest}" for path, digest in upload.images.items())
+        if plan.cwd and plan.command == "upload":
+            lines.append(self.upload_details)
         return "\n\n".join(lines)
 
     def action_preview(self):
         if self.editing or self.expanded or self.job or self.command == "recover":
             return
         try:
-            self.push_screen(Preview(self.preview_text(self.plan())))
+            plan = self.plan()
+            if plan.cwd and plan.command == "upload":
+                self.review_build(plan, self.form.read())
+            self.push_screen(Preview(self.preview_text(plan)))
         except (OSError, RuntimeError, ValueError) as error:
             self.status(str(error), True)
 
@@ -905,7 +957,6 @@ class Workbench(App):
             return
         try:
             plan = self.plan()
-            alert = self.build_warning(plan, self.form.read())
             upload = None
             if plan.cwd and plan.command in ("upload", "build-upload") and not plan.simulate:
                 upload = Upload.inspect(
@@ -916,7 +967,10 @@ class Workbench(App):
                 )
                 if upload.plan != plan:
                     raise ValueError("Upload command changed. Review the target and try again.")
+            alert = self.review_build(plan, self.form.read(), upload)
         except (ValueError, OSError, RuntimeError) as error:
+            if self.command == "upload":
+                self.refresh_inputs()
             self.status(str(error), True)
             return
         if plan.warning:
@@ -940,7 +994,7 @@ class Workbench(App):
                     "Bulk upload" if bulk else self.catalog[plan.command].title,
                     detail,
                     "Start bulk" if bulk else "Proceed",
-                    details=self.preview_text(plan, upload),
+                    details=self.preview_text(plan),
                 ),
                 lambda: self.start(plan, upload),
             )
@@ -1005,7 +1059,15 @@ class Workbench(App):
                 label.update(f"● {phase} · {monotonic() - started:.1f}s")
 
         timer = self.set_interval(0.25, elapsed)
+        before = None
         try:
+            if (
+                job.plan.cwd
+                and not settings.dry_run
+                and job.plan.command in ("build", "build-upload", "report")
+            ):
+                files = NativeProject.read(str(job.plan.cwd)).files(settings.environment)
+                before = output_versions(files)
             if upload:
                 code = await program(upload, job, self.write_output)
             elif not job.stopping:
@@ -1056,20 +1118,25 @@ class Workbench(App):
             try:
                 report = None
                 build = None
-                if (
-                    job.plan.cwd
-                    and code == 0
-                    and not settings.dry_run
-                    and job.plan.command in ("build", "build-upload", "report")
-                ):
+                if before is not None and code == 0 and not job.stopping:
                     files = NativeProject.read(str(job.plan.cwd)).files(settings.environment)
                     report = build_report(files, self.console_log.lines)
-                    build = build_identity(files, job.plan.parameters)
-                    if build:
-                        self.reports[build[0]] = build[1]
+                    # An up-to-date build or size report can leave the upload image untouched.
+                    after = output_versions(files)
+                    if after and after != before:
+                        build = build_identity(files, job.plan.parameters)
                     if report:
                         self.reports[report[0]] = report[1]
+                    storage_error = ""
+                    if build:
+                        self.reports[build[0]] = build[1]
+                        try:
+                            self.builds.save(settings, build, job.plan.parameters)
+                        except (OSError, RuntimeError, ValueError) as error:
+                            storage_error = str(error)
                     self.refresh_inputs()
+                    if storage_error:
+                        self.status(f"Build details not saved · {storage_error}", True)
                 record(
                     self.history_path,
                     settings.target,

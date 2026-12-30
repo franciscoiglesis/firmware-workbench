@@ -4,7 +4,7 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
-For **1.4.0** with bulk uploads and the expanded project console, [start from source](#start-from-source).
+For **1.5.0** with firmware details in Upload only and a seven-second bulk pause, [start from source](#start-from-source).
 
 ## Install Firmware Workbench 1.3.0
 
@@ -87,7 +87,7 @@ Start with **Build** and **Dry run** to inspect the command without invoking the
 
 Build, Build + upload and Upload only follow new output automatically. The log header shows the original job and updates elapsed time every quarter second. Common upload progress bars show their percentage in the header. Repeated updates replace the current line. Progress depends on what the uploader emits.
 
-PlatformIO **Upload only** has two optional [repeat modes](docs/devices.md#upload-retries). **Retry indefinitely** stops at the first success. **Bulk upload** continues after success and can write the same board again. Set the pause in seconds beside the checkbox, then press F5. Move the programmer during the pause. Press F6 to stop.
+PlatformIO **Upload only** has two optional [repeat modes](docs/devices.md#upload-retries). **Retry indefinitely** stops at the first success. **Bulk upload** continues after success and can write the same board again. The pause defaults to seven seconds. Adjust it beside the checkbox, then press F5. Move the programmer during the pause. Press F6 to stop.
 
 ## Project console
 
@@ -108,7 +108,9 @@ Commands run inside the application. The console has no shell, executable lookup
 
 Press **Ctrl+B** to see the settings detected for your PlatformIO environment. Each row shows the source and default. Change a value, press **Ctrl+Enter** to use it in this session and select **Build** and press **Ctrl+P**. Press **F4** to keep a named profile such as Development, Diagnostics or Production. **Write INI** shows a diff and asks for confirmation before changing the active environment.
 
-Changing compiler settings requires a rebuild. **Upload only** keeps the existing image. A warning appears when the selected parameters differ from a recorded build of those files. The [build parameters guide](docs/parameters.md) explains discovery, scope, reset controls and optional `fwbench.toml` definitions.
+**Upload only** shows the existing image, byte size, short SHA-256 and build time above the log. Up to three recorded parameters appear here, with changed settings first. Press **Ctrl+P** to see all recorded values or **Ctrl+B** to edit the next build. Rebuild to apply a change. For an image without a matching record, the panel shows its modification time and indicates when the parameters are unavailable.
+
+The workbench keeps [private build records](docs/parameters.md#private-build-records) outside the project. The [build parameters guide](docs/parameters.md) covers discovery, scope, reset controls and optional `fwbench.toml` definitions.
 
 ## Profiles and migration
 

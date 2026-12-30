@@ -30,6 +30,10 @@ Screen { background: $ink; color: $white; }
 #form, #overview, .body { scrollbar-size: 1 1; }
 #form { padding: 0 1; }
 #result { width: 1fr; margin-left: 1; }
+#upload-build {
+    display: none; height: auto; padding: 0 1; margin-bottom: 1;
+    background: $workbench-bar; text-wrap: nowrap; text-overflow: ellipsis;
+}
 #overview { padding: 0 2 1 2; }
 #profiles { height: auto; display: none; }
 .section, .heading { height: 1; margin: 1 0; text-style: bold; color: $mint; }
@@ -116,6 +120,7 @@ Footer { background: $workbench-bar; }
 .short #form .heading { margin: 0; }
 .short #sidebar Button { margin-top: 0; }
 .short #overview .section { margin: 1 0 0 0; }
+.short #upload-build { margin-bottom: 0; }
 .short #log { margin-top: 0; }
 .small #logo { display: none; }
 .small #sidebar { width: 17; padding: 0; }

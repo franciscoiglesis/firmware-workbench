@@ -375,9 +375,12 @@ def test_bulk_options_and_interval_validation(upload):
             field = await select_bulk(upload, pilot)
             bulk = upload.query_one("#bulk")
             retry = upload.query_one("#retry")
-            assert bulk.value and not retry.value and field.value == "1"
+            assert bulk.value and not retry.value and field.value == "7"
             assert field.region.y == bulk.region.y and not field.disabled
             assert field.region.right <= upload.query_one("#form").region.right
+            await pilot.press("f5")
+            assert "7 s pause" in upload.screen.detail
+            await pilot.press("escape")
             for value in ("", "0", "-2", "nan", "inf"):
                 field.value = value
                 await pilot.pause()
@@ -406,6 +409,8 @@ def test_bulk_options_and_interval_validation(upload):
             await pilot.click("#confirm")
             await asyncio.wait_for(upload.workers.wait_for_complete(), 4)
             assert len((upload.path.parent / "count").read_text().splitlines()) == 1
+            upload.form.load(upload.initial)
+            assert not bulk.value and field.value == "7"
 
     asyncio.run(scenario())
 

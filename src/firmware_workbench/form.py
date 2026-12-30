@@ -16,6 +16,8 @@ from .operations import LEVELS, RATES, SERIAL_RATES
 from .ports import serial_ports
 from .widgets import StateCheckbox
 
+DEFAULT_BULK_INTERVAL = "7"
+
 
 def choices(key: str, values: tuple[str, ...], default: str = "") -> Select:
     options = [(value, value) for value in values]
@@ -136,7 +138,7 @@ class Options(VerticalScroll):
         with Horizontal(id="bulk-options"):
             yield StateCheckbox("Bulk upload", id="bulk", compact=True)
             yield Input(
-                "1",
+                DEFAULT_BULK_INTERVAL,
                 id="bulk-interval",
                 type="number",
                 compact=True,
@@ -209,7 +211,7 @@ class Options(VerticalScroll):
         if not keep_repeat:
             self.query_one("#retry", Checkbox).value = False
             self.query_one("#bulk", Checkbox).value = False
-            self.query_one("#bulk-interval", Input).value = "1"
+            self.query_one("#bulk-interval", Input).value = DEFAULT_BULK_INTERVAL
         self.sync_rates(settings.driver == "pio")
         self.parameters = dict(settings.parameters)
         self.target = self.app.query_one(Target)
