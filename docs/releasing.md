@@ -35,12 +35,12 @@ python tools/portable/verify.py dist/portable/firmware-workbench-1.0.0-linux-x86
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
 
 - Linux builds produce a single ELF for x86-64 or ARM64. Test on a compatible glibc system with zlib and an executable temporary directory.
-- Windows x64 builds produce an unsigned EXE. Confirm the file version and run the EXE from PowerShell and Explorer on Windows before a public release.
+- Windows x64 builds produce an unsigned EXE. Confirm the file version and record where the checks ran. Native Windows validation includes launching from PowerShell and Explorer and checking F6 cancellation with child processes. The 1.0.0 EXE is available for community testing after checks under Wine only.
 - macOS builds require the Xcode command-line tools. Build on Apple silicon and Intel separately. The ZIP contains an ad hoc signed app targeting macOS 15+. Verify that Finder opens the program in Terminal.
 
 ### Local Arch package
 
-On Arch Linux x86-64 with base-devel and Python, wrap the verified Linux binary with its desktop entry, icon, README and license. The package is for local installation. Standard makepkg build metadata can include local paths and installed package names.
+On Arch Linux x86-64 with base-devel and Python, wrap the verified Linux binary with its desktop entry, icon, README and license. Keep the raw makepkg output local. Its `.BUILDINFO` can include private paths and installed package names.
 
 ```sh
 export PKGDEST="$(pwd)/dist/local/$(basename "$out")"
@@ -51,6 +51,10 @@ pacman -Qlp "$PKGDEST"/*.pkg.tar.zst
 ```
 
 Extract the package in a temporary directory with `bsdtar -xf` and run its `usr/bin/firmware-workbench --self-test`. Use `pacman -R firmware-workbench` with administrator privileges to remove an installed copy.
+
+### Community downloads for 1.0.0
+
+The public Arch package omits `.BUILDINFO` and its `.MTREE` entry. Compare every installed file, permission and link with the original package and check the public copy with `pacman -Qip`. The Windows and Arch downloads have a separate `SHA256SUMS-community` manifest. The annotated `v1.0.0` tag records the digest of the original `SHA256SUMS`, which stays unchanged.
 
 ## Final checks
 
@@ -84,4 +88,4 @@ In the ATtiny3217 test environment only, set `targets = upload`. Select **Build*
 
 AVRDUDE 8.3 dryrun covered simulated AVR signatures, Flash verification, backup and restoration, EEPROM editing and fuse guards. Serial tests use Linux pseudo-terminals. ESP32, ST-Link and pymcuprog device interactions use controlled test doubles. These checks do not qualify physical hardware. Test the relevant adapter and exact board independently before a production rollout.
 
-F6 process-group cancellation was exercised on Linux, including a child that held the output stream open after the parent exited. On Windows the console terminates the direct process and bounds the wait for output. Check child processes on native Windows and test macOS on its target architectures before distributing those builds.
+F6 process-group cancellation was exercised on Linux, including a child that held the output stream open after the parent exited. On Windows the console terminates the direct process and bounds the wait for output. Native Windows behavior still needs confirmation. Test macOS on its target architectures before distributing those builds.

@@ -15,6 +15,19 @@ Download a package and [SHA256SUMS](https://github.com/franciscoiglesis/firmware
 | [Offline ZIP](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware-workbench-1.0.0-offline.zip) | Extract the archive, enter the extracted folder and run `python3 start.py` or `py -3 start.py` on Windows. The ZIP includes the Python dependencies. |
 | [Source archive](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware_workbench-1.0.0.tar.gz) | Extract the archive and follow the [source installation](#start-from-source) steps. |
 
+### Additional downloads for community testing
+
+Both packages are unsigned. Verify these two downloads against [SHA256SUMS-community](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/SHA256SUMS-community).
+
+| Download | How to start |
+| --- | --- |
+| [Windows x64 executable](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware-workbench-1.0.0-windows-x64.exe) | In PowerShell, compare `Get-FileHash .\firmware-workbench-1.0.0-windows-x64.exe` with the manifest. Run `.\firmware-workbench-1.0.0-windows-x64.exe --self-test`, then run it without arguments. Tested under Wine only. Native Windows feedback is welcome. |
+| [Arch Linux x86-64 package](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware-workbench-1.0.0-1-x86_64.pkg.tar.zst) | Run `sha256sum --check --ignore-missing SHA256SUMS-community` and confirm the package reports `OK`. Install with `sudo pacman -U ./firmware-workbench-1.0.0-1-x86_64.pkg.tar.zst`. Run `fwbench --self-test` as a regular user, then `fwbench`. |
+
+Please [report results](https://github.com/franciscoiglesis/firmware-workbench/issues) with the package name, OS version, terminal and steps to reproduce any problem. Remove private paths, credentials and device data from logs.
+
+### Requirements
+
 The wheel, offline ZIP and source archive require Python 3.11 or newer. Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. PlatformIO, board packages, drivers, device tools, firmware projects and optional scripts remain external. See the [tool requirements](docs/tools.md) and [local Arch Linux packaging steps](docs/releasing.md#local-arch-package).
 
 Use `--version` to identify the running package. Use `--self-test` to exercise the interface, a simulated build and serial monitor help without opening a port. Portable builds also support `--licenses`. To try the workbench with separate settings, add `--config ./trial.json` when launching the console. If you tested a prerelease, create a fresh [device backup](docs/devices.md#backups-and-write-review) before making changes.
