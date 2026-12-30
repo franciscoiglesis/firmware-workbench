@@ -154,6 +154,7 @@ class Options(VerticalScroll):
         with Horizontal(id="flags", classes="field"):
             yield StateCheckbox("Dry run", id="dry_run", compact=True)
             yield StateCheckbox("Verbose", id="verbose", compact=True)
+        yield Static(id="upload-parameters", classes="upload-review", markup=False)
         with Horizontal(id="row-topic", classes="field"):
             yield Label("Help topic")
             topics = [("General", "")] + [(cmd, cmd) for cmd in COMMANDS if cmd != "help"]

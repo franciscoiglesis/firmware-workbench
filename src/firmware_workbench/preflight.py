@@ -155,7 +155,8 @@ class Upload:
 # A failed identity check must be a communication failure before we can try it again.
 TRANSIENT = re.compile(
     r"device or resource busy|(?:serial )?port (?:is )?busy|resource temporarily unavailable|"
-    r"(?:can't|cannot|could not|failed to|unable to) open (?:serial )?(?:port|device).*?(?:busy|no such file|not found|doesn't exist)|"
+    r"(?:can't|cannot|could not|failed to|unable to) open (?:serial )?"
+    r"(?:port\b|device\b.*?(?:busy|no such file|not found|doesn't exist|input/output error))|"
     r"not in sync|programmer is not responding|failed to connect to esp|"
     r"timeout/error communicating with programmer|sign-on command: status -1|"
     r"initialization failed, rc=-1|programmer timeout|"

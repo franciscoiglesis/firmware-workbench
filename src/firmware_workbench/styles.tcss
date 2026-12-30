@@ -30,10 +30,11 @@ Screen { background: $ink; color: $white; }
 #form, #overview, .body { scrollbar-size: 1 1; }
 #form { padding: 0 1; }
 #result { width: 1fr; margin-left: 1; }
-#upload-build {
-    display: none; height: auto; padding: 0 1; margin-bottom: 1;
+.upload-review {
+    display: none; height: auto; padding: 0 1;
     background: $workbench-bar; text-wrap: nowrap; text-overflow: ellipsis;
 }
+#upload-build { margin-bottom: 1; }
 #overview { padding: 0 2 1 2; }
 #profiles { height: auto; display: none; }
 .section, .heading { height: 1; margin: 1 0; text-style: bold; color: $mint; }

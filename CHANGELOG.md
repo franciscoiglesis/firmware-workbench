@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 — 2026-12-30
+
+- Show recorded build parameters under the **Upload only** controls in the middle pane.
+- Retry when the programmer cannot open its port during identification. Explicit permission errors still stop the operation.
+- Let the next upload proceed when PlatformIO has exited but a helper still holds the output stream open.
+
 ## 1.5.0 — 2026-12-30
 
 - Show the firmware, size, timestamp, short SHA-256 and recorded build parameters in **Upload only**. See all parameters with Ctrl+P.

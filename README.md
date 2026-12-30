@@ -4,7 +4,7 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
-For **1.5.0** with firmware details in Upload only and a seven-second bulk pause, [start from source](#start-from-source).
+For **1.5.1** with firmware details in Upload only and fixes for repeated uploads, [start from source](#start-from-source).
 
 ## Install Firmware Workbench 1.3.0
 
@@ -108,7 +108,7 @@ Commands run inside the application. The console has no shell, executable lookup
 
 Press **Ctrl+B** to see the settings detected for your PlatformIO environment. Each row shows the source and default. Change a value, press **Ctrl+Enter** to use it in this session and select **Build** and press **Ctrl+P**. Press **F4** to keep a named profile such as Development, Diagnostics or Production. **Write INI** shows a diff and asks for confirmation before changing the active environment.
 
-**Upload only** shows the existing image, byte size, short SHA-256 and build time above the log. Up to three recorded parameters appear here, with changed settings first. Press **Ctrl+P** to see all recorded values or **Ctrl+B** to edit the next build. Rebuild to apply a change. For an image without a matching record, the panel shows its modification time and indicates when the parameters are unavailable.
+In **Upload only**, the middle pane shows up to three recorded parameters under **Built with**, with changed settings first. Press **Ctrl+P** to see all recorded values or **Ctrl+B** to edit the next build. Rebuild to apply a change. The image name, byte size, short SHA-256 and build time appear above the log. For an image without a matching record, the workbench shows its modification time and indicates when parameters are unavailable.
 
 The workbench keeps [private build records](docs/parameters.md#private-build-records) outside the project. The [build parameters guide](docs/parameters.md) covers discovery, scope, reset controls and optional `fwbench.toml` definitions.
 

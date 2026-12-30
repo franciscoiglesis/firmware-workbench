@@ -76,7 +76,7 @@ Profiles are plain text. Keep credentials out of parameters, presets, labels and
 
 **Build**, **Build + upload** and **Size report** can compile code. **Upload only** requests the existing firmware without recompiling it. Programmer speed applies only to upload operations. Monitor baud is independent of firmware UART configuration.
 
-In **Upload only**, check the image name, size, short SHA-256 and local time above the log. The panel shows up to three build values, prioritizing those that differ from the current settings. **Ctrl+P** and **Details** in the upload confirmation show the full list and image hashes. Ctrl+B edits the next build. Rebuild to apply those changes.
+In **Upload only**, **Built with** appears below the upload controls in the middle pane. It shows up to three recorded values, prioritizing those that differ from the current settings. The image name, size, short SHA-256 and local time appear above the log. **Ctrl+P** and **Details** in the upload confirmation show the full list and image hashes. Ctrl+B edits the next build. Rebuild to apply those changes.
 
 **Built** gives the time of a recorded successful build. **Modified** gives the file timestamp when no build time is available. Older versions recorded only a fingerprint. For those builds, the workbench can show the values if the current effective parameters match that fingerprint. **Build parameters unavailable** means there is no confirmed list. **No build parameters** means the workbench recorded an empty list.
 

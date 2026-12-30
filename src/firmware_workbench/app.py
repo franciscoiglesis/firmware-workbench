@@ -208,7 +208,7 @@ class Workbench(App):
                         yield Button("Back   F3", id="back")
                         yield Button("Save as   F4", id="save-as", classes="primary")
                 with Vertical(id="result"):
-                    yield Static(id="upload-build", markup=False)
+                    yield Static(id="upload-build", classes="upload-review", markup=False)
                     with VerticalScroll(id="overview"):
                         with Vertical(id="profiles"):
                             yield Target()
@@ -359,7 +359,7 @@ class Workbench(App):
         self.set_class(bool(self.job), "running")
         self.set_class(self.editing, "editing")
         self.set_class(self.expanded, "expanded")
-        self.query_one("#upload-build").display = False
+        self.query(".upload-review").set(display=False)
         self.query_one("#overview").display = self.editing or not self.has_output
         self.query_one("#console-pane").display = self.has_output and not self.editing
         self.query_one(Prompt).display = not self.editing and not self.job
@@ -599,10 +599,14 @@ class Workbench(App):
                 elif previous == identity[1]:
                     # Older versions stored only a fingerprint of the effective parameters.
                     build = Build("", params)
-            summary, details = describe_build(hashes, build, params)
-            panel = self.query_one("#upload-build", Static)
-            panel.update(summary)
-            panel.display = not self.expanded
+            summary, parameters, details = describe_build(hashes, build, params)
+            for selector, content in (
+                ("#upload-build", summary),
+                ("#upload-parameters", parameters),
+            ):
+                panel = self.query_one(selector, Static)
+                panel.update(content)
+                panel.display = bool(content) and not self.expanded
             images = upload.images if upload else hashes
             self.upload_details = "\n\n".join(
                 [details, *(f"{path}\nSHA-256 {value}" for path, value in images.items())]
@@ -660,7 +664,7 @@ class Workbench(App):
                 preview.update("Turn off Dry run in F3." if settings.dry_run else spec.description)
                 return
             if not quick:
-                self.query_one("#upload-build").display = False
+                self.query(".upload-review").set(display=False)
                 self.show_project(settings)
             if not settings.target:
                 preview.update("F3  Choose a project or script")

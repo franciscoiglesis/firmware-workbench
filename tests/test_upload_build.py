@@ -57,6 +57,45 @@ def screen(app):
     return "\n".join(row.text for row in app.screen._compositor.render_strips())
 
 
+def panel_text(app, selector):
+    region = app.query_one(selector).region
+    rows = app.screen._compositor.render_strips()
+    return "\n".join(
+        row.crop(region.x, region.right).text for row in rows[region.y : region.bottom]
+    )
+
+
+def test_recorded_parameters_stay_with_upload_controls_when_resizing(project):
+    async def scenario():
+        app = open_app(project)
+        async with app.run_test(size=(120, 32)) as pilot:
+            app.form.parameters = {"LEVEL": "3"}
+            await select(app, pilot, "build")
+            await pilot.press("f5")
+            await app.workers.wait_for_complete()
+            app.form.parameters = {}
+            await select(app, pilot, "upload")
+            await pilot.press("f5")
+            await pilot.click("#confirm")
+            await app.workers.wait_for_complete()
+            for width, height in ((120, 32), (80, 24), (110, 24)):
+                await pilot.resize_terminal(width, height)
+                await pilot.pause()
+                options = panel_text(app, "#form")
+                result = panel_text(app, "#result")
+                assert "Bulk upload" in options and "Retry indefinitely" in options
+                assert "LEVEL=3" in options and "POWER=4" in options
+                assert "LEVEL=" not in result and "POWER=" not in result
+                assert "firmware.bin" in result and "Built " in result and "Exit 0" in result
+            await pilot.press("ctrl+l")
+            assert "LEVEL=3" in panel_text(app, "#form")
+            assert "LEVEL=" not in panel_text(app, "#result")
+            await select(app, pilot, "build-upload")
+            assert "LEVEL=3" not in screen(app)
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("action", ["build", "build-upload"])
 def test_upload_shows_the_build_even_after_settings_change_and_restart(project, action):
     async def scenario():
@@ -248,6 +287,8 @@ def test_upload_prioritizes_changed_parameters_and_keeps_complete_preview(projec
             visible = screen(app)
             assert "ZONE=8" in visible and "ZONE=5" not in visible
             assert "+2 in Ctrl+P" in visible
+            options = panel_text(app, "#form")
+            assert all(value in options for value in ("ZONE=8", "FLAGS=2", "LEVEL=1"))
             assert "firmware.map" in visible and "Ctrl+K" in visible
             await pilot.press("ctrl+p")
             for item in ("FLAGS=2", "LEVEL=1", "POWER=4", "VERSION=42", "ZONE=8"):

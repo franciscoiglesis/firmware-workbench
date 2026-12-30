@@ -28,18 +28,52 @@ def external_environment() -> dict[str, str]:
     return env
 
 
+class UploadProtocol(asyncio.subprocess.SubprocessStreamProtocol):
+    """Drain PlatformIO's final output without waiting forever for inherited writers."""
+
+    def __init__(self, loop, stop_requested):
+        super().__init__(limit=65536, loop=loop)
+        self.stop_requested = stop_requested
+
+    def connection_made(self, transport):
+        super().connection_made(transport)
+        self.output = transport.get_pipe_transport(1)
+
+    def process_exited(self):
+        super().process_exited()
+        # A project helper may still own stdout. Only the actual process exit
+        # starts the drain period, never a log message or a quiet programmer.
+        if self.output and not self.output.is_closing():
+            asyncio.get_running_loop().call_later(0.5, self.finish_output)
+
+    def finish_output(self):
+        # F6 needs the open pipe to detect children that ignored SIGINT.
+        if not self.stop_requested.is_set():
+            self.output.close()
+
+
 class Job:
     def __init__(self, plan: Invocation):
         self.plan = plan
         self.process: asyncio.subprocess.Process | None = None
-        self.stopping = False
+        self.stop_requested = asyncio.Event()
         self.attempts = 0
         self.successes = 0
         self.waiting = False
-        self.cancel_retry = asyncio.Event()
         self.resume = asyncio.Event()
         self.resume.set()
         self.reader: asyncio.Task | None = None
+
+    @property
+    def stopping(self):
+        return self.stop_requested.is_set()
+
+    async def start_upload(self, *argv, **options):
+        loop = asyncio.get_running_loop()
+        transport, protocol = await loop.subprocess_exec(
+            lambda: UploadProtocol(loop, self.stop_requested), *argv, **options
+        )
+        return asyncio.subprocess.Process(transport, protocol, loop)
 
     async def execute(self, display: Callable[[str], None]) -> int:
         if self.plan.simulate:
@@ -67,7 +101,12 @@ class Job:
                 PYTHONUNBUFFERED="1",
             )
         environment.update(self.plan.updates)
-        self.process = process = await asyncio.create_subprocess_exec(
+        launch = (
+            self.start_upload
+            if self.plan.native_command == "upload"
+            else asyncio.create_subprocess_exec
+        )
+        self.process = process = await launch(
             *argv,
             env=environment,
             cwd=self.plan.cwd,
@@ -137,13 +176,12 @@ class Job:
         self.waiting = True
         try:
             with suppress(TimeoutError):
-                await asyncio.wait_for(self.cancel_retry.wait(), seconds)
+                await asyncio.wait_for(self.stop_requested.wait(), seconds)
         finally:
             self.waiting = False
 
     async def stop(self) -> None:
-        self.stopping = True
-        self.cancel_retry.set()
+        self.stop_requested.set()
         self.resume.set()
         process = self.process
         if process is None or self.reader is None:

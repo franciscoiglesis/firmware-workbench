@@ -282,9 +282,111 @@ print("[SUCCESS]")
     asyncio.run(scenario())
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX process groups")
+def test_stopping_upload_waits_for_an_unresponsive_programmer(upload):
+    from firmware_workbench.runner import Job
+
+    root = upload.path.parent
+    (root / ".venv/bin/pio").write_text(
+        """#!/usr/bin/env python
+import subprocess, sys, time
+subprocess.Popen([sys.executable, "programmer.py"])
+time.sleep(8)
+"""
+    )
+    (root / "programmer.py").write_text(
+        """import signal, time
+from pathlib import Path
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+print("programming", flush=True)
+end = time.monotonic() + 8
+while time.monotonic() < end:
+    if Path("stopped").exists():
+        Path("still-active").touch()
+        break
+    time.sleep(.01)
+"""
+    )
+
+    async def scenario():
+        job = Job(replace(upload.initial, environment="demo").plan("upload"))
+        output = []
+        worker = asyncio.create_task(job.execute(output.append))
+        async with asyncio.timeout(4):
+            while "programming" not in "".join(output):
+                await asyncio.sleep(0.01)
+        await job.stop()
+        await asyncio.wait_for(worker, 1)
+        (root / "stopped").touch()
+        await asyncio.sleep(0.2)
+        assert not (root / "still-active").exists()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_repeat_uses_pio_exit_even_when_a_helper_inherits_output(upload, bulk):
+    from firmware_workbench.preflight import Upload, program
+    from firmware_workbench.runner import Job
+
+    root = upload.path.parent
+    tool = root / ".venv/bin/pio"
+    tool.write_text(
+        tool.read_text().split("if len(count")[0]
+        + f"""import subprocess
+if len(count.read_text().splitlines()) == 1:
+    subprocess.Popen([sys.executable, "helper.py"])
+    if {not bulk}:
+        print("[FAILED] Took 1 second", file=sys.stderr)
+        sys.exit(1)
+print("[SUCCESS] Took 1 second")
+"""
+    )
+    (root / "helper.py").write_text(
+        """import time
+from pathlib import Path
+end = time.monotonic() + 10
+while not Path('release').exists() and time.monotonic() < end:
+    time.sleep(.02)
+"""
+    )
+    check = Upload.inspect(
+        replace(upload.initial, environment="demo"),
+        "upload",
+        retry=not bulk,
+        bulk_interval=0.5 if bulk else None,
+    )
+
+    async def scenario():
+        job = Job(check.plan)
+        output = []
+        worker = asyncio.create_task(program(check, job, output.append))
+        try:
+            async with asyncio.timeout(4):
+                while job.process is None or job.process.returncode is None:
+                    await asyncio.sleep(0.01)
+            assert job.process.returncode == (0 if bulk else 1)
+            async with asyncio.timeout(3):
+                while not worker.done() and not (job.attempts == 2 and job.waiting):
+                    await asyncio.sleep(0.01)
+            assert job.attempts == 2 and job.successes == (2 if bulk else 1)
+            assert "Attempt 2" in "".join(output)
+            assert ("[SUCCESS]" if bulk else "[FAILED]") in "".join(output)
+            times = list(map(float, (root / "count").read_text().splitlines()))
+            assert len(times) == 2 and times[1] - times[0] >= (0.5 if bulk else 1)
+        finally:
+            (root / "release").touch()
+            await job.stop()
+            await asyncio.wait_for(worker, 4)
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize(
     "message",
     [
+        "Error: unable to open port /dev/ttyUSB0 for programmer jtag2updi",
+        "OS error: cannot open port /dev/ttyUSB0: Input/output error",
         "Error: timeout/error communicating with programmer (status -1)\n"
         "Error: unable to open port /dev/ttyUSB0 for programmer jtag2updi",
         "avrdude: jtagmkII_getsync(): sign-on command: status -1",
@@ -321,6 +423,43 @@ def test_identification_retries_communication_errors(upload, monkeypatch, messag
     monkeypatch.setattr(job, "execute", execute)
     assert asyncio.run(program(check, job, lambda text: None)) == 0
     assert job.attempts == 2
+
+
+@pytest.mark.parametrize("mode", ["retry", "bulk"])
+def test_unavailable_programmer_port_retries_before_pio_and_checks_permissions(
+    upload, monkeypatch, mode
+):
+    from firmware_workbench.adapters.avr import Avr
+
+    root = upload.path.parent
+    (root / "platformio.ini").write_text(
+        "[env:demo]\nplatform=atmelmegaavr\nboard_build.mcu=atmega4809\n"
+        "upload_protocol=jtag2updi\nupload_port=COM7\n"
+    )
+    port_error = "Error: unable to open port COM7 for programmer jtag2updi"
+    answers = iter([port_error, "Permission denied\n" + port_error])
+
+    def identify(self):
+        raise ValueError(next(answers))
+
+    monkeypatch.setattr(Avr, "identify", identify)
+
+    async def scenario():
+        async with upload.run_test() as pilot:
+            upload.menu.highlighted = upload.menu.get_option_index("upload")
+            await pilot.pause()
+            await pilot.click("#" + mode)
+            if mode == "bulk":
+                upload.query_one("#bulk-interval").value = "0.2"
+                await pilot.pause()
+            await pilot.press("f5")
+            await pilot.click("#confirm")
+            await asyncio.wait_for(upload.workers.wait_for_complete(), 4)
+            log = "\n".join(upload.console_log.lines)
+            assert "Attempt 2" in log and "Permission denied" in log
+            assert "Attempt 3" not in log and not (root / "count").exists()
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize(

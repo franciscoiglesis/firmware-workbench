@@ -24,12 +24,12 @@ class Build:
 
 
 def describe_build(hashes, build, current):
-    """Return a compact Upload only panel and the full text for Ctrl+P."""
+    """Return the image summary, recorded parameters and full Ctrl+P details."""
     images = application_images(hashes)
     if not images:
-        return Text("No firmware · Build first"), ""
+        return Text("No firmware · Build first"), Text(), ""
     if len({path.stem for path in images}) != 1:
-        return Text("Multiple images · Check F9"), ""
+        return Text("Multiple images · Check F9"), Text(), ""
     summary = Text()
     for image in images:
         info = image.stat()
@@ -42,16 +42,16 @@ def describe_build(hashes, build, current):
     summary.append(date)
     if not build or not build.parameters:
         heading = "No build parameters" if build else "Build parameters unavailable"
-        summary.append("\n" + heading)
-        return summary, date + "\n" + heading
+        return summary, Text(heading), date + "\n" + heading
     selected = dict(current)
     ordered = sorted(build.parameters, key=lambda pair: selected.get(pair[0]) == pair[1])
     values = [f"{key}={value}" for key, value in ordered]
     more = f" · +{len(values) - 3} in Ctrl+P" if len(values) > 3 else ""
-    summary.append("\nParameters" + more, style="bold")
+    parameters = Text()
+    parameters.append("Built with" + more, style="bold")
     for line in values[:3]:
-        summary.append("\n" + line)
-    return summary, "\n".join([date, "Build parameters used", *values])
+        parameters.append("\n" + line)
+    return summary, parameters, "\n".join([date, "Build parameters used", *values])
 
 
 def record_key(settings, image_key):
