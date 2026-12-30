@@ -4,7 +4,7 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
-For **1.5.1** with firmware details in Upload only and fixes for repeated uploads, [start from source](#start-from-source).
+For **1.5.2** with firmware details in the upload log and fixes for repeated uploads, [start from source](#start-from-source).
 
 ## Install Firmware Workbench 1.3.0
 
@@ -108,7 +108,9 @@ Commands run inside the application. The console has no shell, executable lookup
 
 Press **Ctrl+B** to see the settings detected for your PlatformIO environment. Each row shows the source and default. Change a value, press **Ctrl+Enter** to use it in this session and select **Build** and press **Ctrl+P**. Press **F4** to keep a named profile such as Development, Diagnostics or Production. **Write INI** shows a diff and asks for confirmation before changing the active environment.
 
-In **Upload only**, the middle pane shows up to three recorded parameters under **Built with**, with changed settings first. Press **Ctrl+P** to see all recorded values or **Ctrl+B** to edit the next build. Rebuild to apply a change. The image name, byte size, short SHA-256 and build time appear above the log. For an image without a matching record, the workbench shows its modification time and indicates when parameters are unavailable.
+In **Upload only**, the middle pane shows the image name, byte size, short SHA-256 and build time. **Built with** lists up to three recorded parameters, with changed settings first. Press **Ctrl+P** to see all recorded values or **Ctrl+B** to edit the next build. Rebuild to apply a change. An image without a matching record shows its modification time and a notice when parameters are unavailable.
+
+**F5** starts the upload log with the reviewed firmware and all recorded parameters. Press **F7** and **Home** to read the first lines again.
 
 The workbench keeps [private build records](docs/parameters.md#private-build-records) outside the project. The [build parameters guide](docs/parameters.md) covers discovery, scope, reset controls and optional `fwbench.toml` definitions.
 

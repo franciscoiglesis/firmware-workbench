@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .base import Adapter, image_command, invoke
+from .base import Adapter, TargetError, image_command, invoke
 
 
 class FlashRegion(Adapter):
@@ -69,10 +69,10 @@ class Esp(FlashRegion):
         model = chip[1].lower().replace("-", "").split("_")[0] if chip else ""
         if re.fullmatch(r"esp32(?:[ds]0wd(?:q6|r2)?(?:v3)?|u4wdh|pico(?:d4|v3|v302))", model):
             model = "esp32"
-        if not mac or model != self.target.mcu.lower().replace("-", ""):
-            raise ValueError(
-                "Unexpected ESP chip or missing MAC. Check board_build.mcu and the port."
-            )
+        if chip and model != self.target.mcu.lower().replace("-", ""):
+            raise TargetError("Unexpected ESP chip. Check board_build.mcu and the port.")
+        if not chip or not mac:
+            raise ValueError("Missing ESP chip ID or MAC. Check the port.")
         return mac[1].lower()
 
     def transfer(self, write):
@@ -121,11 +121,13 @@ class StLink(FlashRegion):
         answer = invoke([self.tool, "--probe"]).decode(errors="replace")
         ids = re.findall(r"chipid:\s*(0x[\da-f]+)", answer, re.I)
         serials = re.findall(r"serial:\s*([\da-f]+)", answer, re.I)
-        if len(ids) != 1 or len(serials) != 1 or not int(ids[0], 16):
-            raise ValueError("Connect exactly one ST-Link with a readable target.")
+        if len(ids) > 1 or len(serials) > 1:
+            raise TargetError("Connect exactly one ST-Link with a readable target.")
+        if not ids or not serials or not int(ids[0], 16):
+            raise ValueError("No readable ST-Link target. Check the connection.")
         chip = int(ids[0], 16)
         if self.target.chip_id and chip != self.target.chip_id:
-            raise ValueError("STM32 device ID mismatch.")
+            raise TargetError("STM32 device ID mismatch.")
         self.probe = serials[0]
         return f"{chip:#x} · probe {self.probe}"
 

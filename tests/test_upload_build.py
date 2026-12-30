@@ -85,13 +85,66 @@ def test_recorded_parameters_stay_with_upload_controls_when_resizing(project):
                 result = panel_text(app, "#result")
                 assert "Bulk upload" in options and "Retry indefinitely" in options
                 assert "LEVEL=3" in options and "POWER=4" in options
-                assert "LEVEL=" not in result and "POWER=" not in result
-                assert "firmware.bin" in result and "Built " in result and "Exit 0" in result
+                assert "firmware.bin" in options and "10 B" in options and "Built " in options
+                assert "Exit 0" in result
+                log = "\n".join(app.console_log.lines)
+                assert "LEVEL=3" in log and "POWER=4" in log and "LEVEL=1" not in log
+                assert "firmware.bin" in log and "Built " in log and "10 B" in log
+                if width >= 110:
+                    assert "LEVEL=3" in result and "POWER=4" in result
+                    assert "firmware.bin" in result and "Built " in result
             await pilot.press("ctrl+l")
             assert "LEVEL=3" in panel_text(app, "#form")
             assert "LEVEL=" not in panel_text(app, "#result")
             await select(app, pilot, "build-upload")
             assert "LEVEL=3" not in screen(app)
+
+    asyncio.run(scenario())
+
+
+def test_reviewed_build_starts_scrollable_output_once_across_retries(project, monkeypatch):
+    async def scenario():
+        app = open_app(project)
+        async with app.run_test(size=(120, 32)) as pilot:
+            app.form.parameters = {"LEVEL": "3"}
+            await select(app, pilot, "build")
+            await pilot.press("f5")
+            await app.workers.wait_for_complete()
+            app.form.parameters = {"LEVEL": "6"}
+            await select(app, pilot, "upload")
+            await pilot.click("#retry")
+            checked = panel_text(app, "#form")
+            digest = hashlib.sha256(project.read_bytes()).hexdigest()[:8]
+            assert "Built " in checked and "10 B" in checked and digest in checked
+            stamp = next(line.strip() for line in checked.splitlines() if "Built " in line)
+
+            async def upload(job, display):
+                if job.attempts == 1:
+                    display("Unrecognized upload error\n")
+                    return 1
+                display("".join(f"row {i}\n" for i in range(80)))
+                return 0
+
+            monkeypatch.setattr(Job, "execute", upload)
+            await pilot.press("f5")
+            await pilot.click("#confirm")
+            await asyncio.wait_for(app.workers.wait_for_complete(), 5)
+            await pilot.pause()
+            log = "\n".join(app.console_log.lines)
+            intro, output = log.split("$ pio", 1)
+            for value in ("firmware.bin", "10 B", digest, stamp, "LEVEL=3", "POWER=4"):
+                assert intro.count(value) == 1 and value not in output
+            assert "LEVEL=6" not in log and "private_value" not in log
+            assert "Attempt 2" in output
+            assert "row 79" in panel_text(app, "#result")
+            assert "firmware.bin" not in panel_text(app, "#result")
+            assert "LEVEL=3" in panel_text(app, "#form")
+            await pilot.press("f7", "home")
+            await pilot.pause(0.3)
+            assert "firmware.bin" in screen(app) and "LEVEL=3" in screen(app)
+            await pilot.press("end")
+            await pilot.pause(0.3)
+            assert "row 79" in screen(app) and "LEVEL=3" not in screen(app)
 
     asyncio.run(scenario())
 
@@ -154,6 +207,28 @@ def test_upload_shows_the_build_even_after_settings_change_and_restart(project, 
     assert len(files) == 1 and "private_value" not in files[0].read_text()
     if os.name == "posix":
         assert files[0].stat().st_mode & 0o077 == 0
+
+
+def test_long_image_name_cannot_hide_size_timestamp_or_digest(project):
+    image = project.with_name("long_custom_application_name_for_the_manufacturing_line.bin")
+    image.parent.mkdir(parents=True)
+    with image.open("wb") as handle:
+        handle.truncate(2_448_100)
+    digest = hashlib.sha256(image.read_bytes()).hexdigest()[:10]
+
+    async def scenario():
+        app = open_app(image)
+        async with app.run_test(size=(110, 30)) as pilot:
+            await select(app, pilot, "upload")
+            panel = panel_text(app, "#form")
+            assert "2,448,100 B" in panel and "Modified " in panel and digest in panel
+            await pilot.press("f5")
+            await pilot.click("#confirm")
+            await app.workers.wait_for_complete()
+            output = "\n".join(app.console_log.lines)
+            assert image.name in output and digest in output and "2,448,100 B" in output
+
+    asyncio.run(scenario())
 
 
 def test_upload_identifies_external_image_without_guessing_parameters(project):
@@ -289,10 +364,22 @@ def test_upload_prioritizes_changed_parameters_and_keeps_complete_preview(projec
             assert "+2 in Ctrl+P" in visible
             options = panel_text(app, "#form")
             assert all(value in options for value in ("ZONE=8", "FLAGS=2", "LEVEL=1"))
+            assert "firmware.bin" in options and "10 B" in options and "Built " in options
             assert "firmware.map" in visible and "Ctrl+K" in visible
             await pilot.press("ctrl+p")
             for item in ("FLAGS=2", "LEVEL=1", "POWER=4", "VERSION=42", "ZONE=8"):
                 assert item in app.screen.text
+            await pilot.press("escape")
+            await pilot.resize_terminal(80, 30)
+            await pilot.pause()
+            assert "firmware.map" in screen(app) and "ZONE=8" in panel_text(app, "#form")
+            await pilot.press("f5")
+            await pilot.click("#confirm")
+            await app.workers.wait_for_complete()
+            log = "\n".join(app.console_log.lines)
+            for item in ("FLAGS=2", "LEVEL=1", "POWER=4", "VERSION=42", "ZONE=8"):
+                assert log.count(item) == 1
+            assert "ZONE=5" not in log
 
     asyncio.run(scenario())
 

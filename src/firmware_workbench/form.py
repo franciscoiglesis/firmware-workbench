@@ -154,7 +154,7 @@ class Options(VerticalScroll):
         with Horizontal(id="flags", classes="field"):
             yield StateCheckbox("Dry run", id="dry_run", compact=True)
             yield StateCheckbox("Verbose", id="verbose", compact=True)
-        yield Static(id="upload-parameters", classes="upload-review", markup=False)
+        yield Static(id="upload-build", markup=False)
         with Horizontal(id="row-topic", classes="field"):
             yield Label("Help topic")
             topics = [("General", "")] + [(cmd, cmd) for cmd in COMMANDS if cmd != "help"]
@@ -186,6 +186,7 @@ class Options(VerticalScroll):
                 else:
                     row.display = key in keys
         upload = native and not editing and command == "upload"
+        self.set_class(upload, "upload-only")
         self.query_one("#retry").display = self.query_one("#bulk-options").display = upload
         self.query_one("#follow").display = editing or (command == "monitor" and not self.app.job)
         self.query_one("#hex_view").display = native and (editing or command == "monitor")

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.2 — 2026-12-30
+
+- Group the firmware name, size, timestamp, short SHA-256 and recorded parameters in the **Upload only** options pane.
+- Start the scrollable upload log with the reviewed firmware and all recorded parameters, once per run.
+- Retry unfamiliar programmer and uploader failures by default. Keep the target, firmware, verification, permission and cancellation checks.
+- Check both programmer output streams for errors and keep partial AVR memory reads out of diagnostics.
+
 ## 1.5.1 — 2026-12-30
 
 - Show recorded build parameters under the **Upload only** controls in the middle pane.

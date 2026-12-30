@@ -4,9 +4,11 @@ import asyncio
 import math
 import re
 import shutil
+import signal
 from dataclasses import dataclass
 from pathlib import Path
 
+from .adapters.base import ProgrammerExit, TargetError
 from .adapters.flash import Esp
 from .artifacts import image_hashes
 from .commands import Settings
@@ -141,10 +143,9 @@ class Upload:
             try:
                 identity = adapter.identify()
             except (OSError, ValueError) as error:
-                message = str(error)
-                if TRANSIENT.search(message) and not PERMANENT.search(message):
-                    raise ConnectionError(message) from error
-                raise
+                if not self.repeating or blocks_retry(error):
+                    raise
+                raise ConnectionError(str(error) or "Device check failed") from error
             self.recheck(
                 adapter.sizes.get("flash", 0) if self.device.target.architecture == "AVR" else 0
             )
@@ -152,20 +153,12 @@ class Upload:
         return "Using the configured project uploader."
 
 
-# A failed identity check must be a communication failure before we can try it again.
-TRANSIENT = re.compile(
-    r"device or resource busy|(?:serial )?port (?:is )?busy|resource temporarily unavailable|"
-    r"(?:can't|cannot|could not|failed to|unable to) open (?:serial )?"
-    r"(?:port\b|device\b.*?(?:busy|no such file|not found|doesn't exist|input/output error))|"
-    r"not in sync|programmer is not responding|failed to connect to esp|"
-    r"timeout/error communicating with programmer|sign-on command: status -1|"
-    r"initialization failed, rc=-1|programmer timeout|"
-    r"no serial data received|timed out waiting for packet header|"
-    r"(?:connection|synchronization|sync) (?:timed out|timeout|failed)",
-    re.I,
-)
+# Unknown tool failures retry by default. Project and firmware checks run
+# outside the retryable tool calls and must succeed on every attempt.
 PERMANENT = re.compile(
-    r"failed to verify|verif(?:y|ication) (?:error|failed|failure)|mismatch|"
+    r"failed to verify|verif(?:y|ication) (?:error|failed|failure)|"
+    r"\b(?:signature|chip|mcu|board|device|target|firmware|flash|verification|checksum|hash|crc|readback|data|id)\b.*?mismatch|"
+    r"mismatch at (?:address|byte)|"
     r"(?:invalid|expected) (?:device )?signature|wrong (?:chip|device)|unexpected .*chip|"
     r"permission denied|permissionerror|access (?:is )?denied|operation not permitted|"
     r"read-only file system|write.protected|compilation (?:failed|terminated)|"
@@ -174,9 +167,25 @@ PERMANENT = re.compile(
     r"(?:missing|invalid) firmware|\.(?:bin|hex|elf|ini)\b.*(?:no such file|not found)|"
     r"(?:no such file|not found).*\.(?:bin|hex|elf|ini)\b|"
     r"keyboardinterrupt|operation cancel+ed|user abort|"
-    r"fatal error: (?!failed to connect to esp)|changed since review",
+    r"exact part definition|connect exactly one ST-Link|changed since review",
     re.I,
 )
+
+
+def interrupted(code):
+    # Signals, command launch failures and shell-encoded signals.
+    return code < 0 or code in (126, 127) or code - 128 in signal.valid_signals()
+
+
+def blocks_retry(error):
+    if isinstance(error, ProgrammerExit):
+        return interrupted(error.returncode) or bool(PERMANENT.search(error.detail))
+    if isinstance(
+        error,
+        (TargetError, PermissionError, FileNotFoundError, NotADirectoryError, IsADirectoryError),
+    ):
+        return True
+    return bool(PERMANENT.search(str(error)))
 
 
 class TransportFailure:
@@ -184,22 +193,25 @@ class TransportFailure:
 
     def __init__(self):
         self.tail = ""
-        self.reason = ""
-        self._blocked = False
+        self._reason = ""
+
+    @property
+    def reason(self):
+        if self._reason:
+            return self._reason
+        match = PERMANENT.search(self.tail)
+        return match.group() if match else ""
 
     @property
     def blocked(self):
-        return self._blocked or bool(PERMANENT.search(self.tail))
+        return bool(self.reason)
 
     def inspect(self, text):
         data = self.tail + text.replace("\r", "\n")
-        # Wait for the rest of a diagnostic before classifying a fatal error.
         # Job.stream bounds each line, even for an uploader without newlines.
         lines, _, self.tail = data.rpartition("\n")
-        if PERMANENT.search(lines):
-            self._blocked = True
-        if match := TRANSIENT.search(data):
-            self.reason = match.group()[:120]
+        if match := PERMANENT.search(lines):
+            self._reason = match.group()
 
 
 async def program(upload: Upload, job: Job, display):
@@ -220,7 +232,7 @@ async def program(upload: Upload, job: Job, display):
         except ConnectionError as error:
             if not upload.repeating or PERMANENT.search(str(error)):
                 raise
-            failure.reason = str(error)
+            result = str(error)
             code = None
         else:
             if job.stopping:
@@ -237,20 +249,26 @@ async def program(upload: Upload, job: Job, display):
                 raise ValueError("Device ID changed. Review the target again.")
             identity = verified
             display(verified + "\n")
-            code = await job.execute(receive if upload.repeating else display)
-            if code < 0 or code >= 126:
-                return code
-            if code == 0:
-                job.successes += 1
-                if not bulk:
+            try:
+                code = await job.execute(receive if upload.repeating else display)
+            except OSError as error:
+                if not upload.repeating or blocks_retry(error):
+                    raise
+                result = str(error) or "Uploader unavailable"
+                code = None
+            else:
+                if interrupted(code):
                     return code
+                if code == 0:
+                    job.successes += 1
+                    if not bulk:
+                        return code
+                result = "Success" if code == 0 else f"Upload failed (exit {code})"
         if job.stopping or not upload.repeating:
             return code
         if failure.blocked:
             display("\nStopped. Review the upload error.\n")
             return code
-        # PlatformIO can return just a failure status without a transport diagnostic.
-        result = "Success" if code == 0 else failure.reason or f"Upload failed (exit {code})"
         if bulk:
             display(f"\n{result}\nNext upload in {upload.bulk_interval:g} s · F6 to stop\n")
             await job.wait_for_retry(upload.bulk_interval)

@@ -34,9 +34,11 @@ The bulk interval starts when each attempt ends. Enter a positive number of seco
 
 Press **F6** during a pause to stop immediately. Interrupting active programming asks for confirmation. F10 records one event with the attempt count. The bulk result counts successful uploads, even if several went to the same board.
 
-Both modes retry communication problems and ordinary PlatformIO upload failures, including failures with no diagnostic. A new upload waits for the previous PlatformIO process to exit. A helper that keeps the output stream open after that exit cannot hold up the next attempt indefinitely.
+Both modes retry failed programmer checks and PlatformIO uploads by default, even when the tool returns an unfamiliar error or no diagnostic. A new upload waits for the previous PlatformIO process to exit. If a helper keeps the output stream open, the workbench drains it for up to half a second after PlatformIO exits.
 
-Every attempt checks the reviewed target, configuration, firmware and available device identity. If the programmer reports `unable to open port` during identification, the check repeats before PlatformIO runs. Explicit permission errors, incompatible devices, failed verification, changed inputs and known configuration errors stop the operation. Bulk mode accepts a different ESP MAC after checking the chip model. A custom uploader owns its device checks. Use a stable port. Neither mode triggers USB recovery.
+Every attempt checks the reviewed target, configuration, firmware and available device identity. A missing reply repeats the identification check before writing. Incompatible or ambiguous targets, failed verification, changed inputs, missing tools, permission errors, known configuration errors and interruptions stop the operation.
+
+Bulk mode accepts a different ESP MAC after checking the chip model. A custom uploader owns its device checks. Use a stable port. Neither mode triggers USB recovery.
 
 ## Recover USB
 

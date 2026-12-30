@@ -10,7 +10,20 @@ from ..runner import external_environment
 from ..targets import TargetInfo
 
 
-def invoke(args: list[str], folder: Path | None = None) -> bytes:
+class TargetError(ValueError):
+    """The selected target is ambiguous, incompatible or incorrectly configured."""
+
+
+class ProgrammerExit(ValueError):
+    def __init__(self, tool, returncode, detail):
+        self.returncode = returncode
+        self.detail = detail
+        excerpt = detail if len(detail) <= 800 else detail[:400] + "\n…\n" + detail[-400:]
+        status = f"{Path(tool).name} exited {returncode}"
+        super().__init__(f"{status} · {excerpt}" if excerpt else status)
+
+
+def invoke(args: list[str], folder: Path | None = None, *, raw_output=False) -> bytes:
     try:
         result = subprocess.run(
             args,
@@ -23,8 +36,11 @@ def invoke(args: list[str], folder: Path | None = None) -> bytes:
     except subprocess.TimeoutExpired as error:
         raise ValueError("Programmer timeout. Inspect the device before retrying.") from error
     if result.returncode:
-        detail = (result.stderr or result.stdout).decode(errors="replace").strip()
-        raise ValueError(f"{Path(args[0]).name} exited {result.returncode} · {detail[-800:]}")
+        # A probe may report the error on either stream. A memory read sends
+        # device contents to stdout, even when it fails partway through.
+        streams = (result.stderr,) if raw_output else (result.stderr, result.stdout)
+        detail = b"\n".join(filter(None, streams)).decode(errors="replace").strip()
+        raise ProgrammerExit(args[0], result.returncode, detail)
     # AVRDUDE may exit successfully even when no input mapped to flash.
     if any(":v:" in item for item in args) and re.search(
         rb"warning:|error:|verifying 0 bytes", result.stderr, re.I

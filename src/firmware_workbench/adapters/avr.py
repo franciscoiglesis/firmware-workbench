@@ -2,7 +2,7 @@
 
 import re
 
-from .base import Adapter, image_command, invoke
+from .base import Adapter, TargetError, image_command, invoke
 
 SERIAL = {
     "arduino",
@@ -62,7 +62,7 @@ class Avr(Adapter):
         names = re.findall(r'^\s*(?:desc|id)\s*=\s*"([^"]+)"', info, re.M)
         signature = re.findall(r"^\s*signature\s*=\s*((?:0x[\da-fA-F]{2}\s*){3});", info, re.M)
         if len(signature) != 1 or part not in [n.lower() for n in names]:
-            raise ValueError("An exact part definition from AVRDUDE 8 or later is required.")
+            raise TargetError("An exact part definition from AVRDUDE 8 or later is required.")
         for name, block in re.findall(r'memory "(\w+)"(.*?)^\s*;', info, re.S | re.M):
             if not re.fullmatch(r"flash|eeprom|[hle]?fuse\d*", name):
                 continue
@@ -87,8 +87,10 @@ class Avr(Adapter):
     def identify(self):
         self.describe()
         data = invoke([*self.command(), "-n", "-U", "signature:r:-:r"])
+        if not data:
+            raise ValueError("No AVR signature was returned.")
         if data != self.signature:
-            raise ValueError(
+            raise TargetError(
                 f"Signature mismatch · expected {self.signature.hex()}, received {data.hex()}"
             )
         return data.hex()
@@ -96,7 +98,7 @@ class Avr(Adapter):
     def read(self, memory):
         if memory not in self.sizes:
             raise ValueError("Unknown memory or fuse for the selected MCU.")
-        data = invoke([*self.command(), "-n", "-U", f"{memory}:r:-:r"])
+        data = invoke([*self.command(), "-n", "-U", f"{memory}:r:-:r"], raw_output=True)
         if len(data) != self.sizes[memory]:
             raise ValueError(f"Incomplete {memory} read. Check the device and programmer.")
         return data

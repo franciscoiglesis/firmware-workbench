@@ -425,6 +425,208 @@ def test_identification_retries_communication_errors(upload, monkeypatch, messag
     assert job.attempts == 2
 
 
+@pytest.mark.parametrize("bulk", [False, True])
+@pytest.mark.parametrize("stage", ["probe", "uploader", "exit", "launch"])
+def test_unrecognized_failures_default_to_retry_after_rechecking(upload, monkeypatch, bulk, stage):
+    from firmware_workbench.preflight import Upload, program
+    from firmware_workbench.runner import Job
+
+    (upload.path.parent / "platformio.ini").write_text(
+        "[env:demo]\nplatform=atmelavr\nboard_build.mcu=atmega328p\nupload_protocol=dryrun\n"
+    )
+    check = Upload.inspect(
+        replace(upload.initial, environment="demo"),
+        "upload",
+        retry=not bulk,
+        bulk_interval=2.5 if bulk else None,
+    )
+    job = Job(check.plan)
+    probes, writes, waits = [], [], []
+
+    def identify():
+        probes.append(job.attempts)
+        if stage == "probe" and job.attempts == 1:
+            raise ValueError("vendor tool: handshake dropped (E724)")
+        return "1e950f"
+
+    async def execute(display):
+        assert probes[-1] == job.attempts
+        writes.append(job.attempts)
+        if job.attempts == 1:
+            if stage == "launch":
+                raise OSError("unfamiliar temporary failure")
+            if stage == "uploader":
+                display("Fatal error: new vendor status 372\n")
+                return 1
+            return 255
+        display("Warning: library version mismatch\n[SUCCESS]\n")
+        return 0
+
+    async def wait(seconds=1.0):
+        waits.append(seconds)
+        if job.attempts >= 2:
+            await job.stop()
+
+    monkeypatch.setattr(check.device.adapter, "identify", identify)
+    job.execute = execute
+    job.wait_for_retry = wait
+    output = []
+    asyncio.run(program(check, job, output.append))
+    assert probes == [1, 2] and job.successes == 1
+    assert writes == ([2] if stage == "probe" else [1, 2])
+    assert waits == ([2.5, 2.5] if bulk else [1.0])
+    assert "Attempt 2" in "".join(output)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        PermissionError("restricted"),
+        FileNotFoundError("tool gone"),
+        ValueError("Signature mismatch"),
+        ValueError("Expected signature for ATmega328P"),
+        ValueError("Unexpected ESP chip"),
+        ValueError("An exact part definition from AVRDUDE 8 or later is required."),
+        ValueError("Connect exactly one ST-Link with a readable target."),
+    ],
+)
+def test_probe_safety_errors_never_start_or_repeat_a_write(upload, monkeypatch, error):
+    from firmware_workbench.preflight import Upload, program
+    from firmware_workbench.runner import Job
+
+    (upload.path.parent / "platformio.ini").write_text(
+        "[env:demo]\nplatform=atmelavr\nboard_build.mcu=atmega328p\nupload_protocol=dryrun\n"
+    )
+    check = Upload.inspect(replace(upload.initial, environment="demo"), "upload", retry=True)
+    job = Job(check.plan)
+
+    def identify():
+        raise error
+
+    monkeypatch.setattr(check.device.adapter, "identify", identify)
+    job.wait_for_retry = lambda: pytest.fail("unsafe retry")
+    job.execute = lambda display: pytest.fail("unverified upload")
+    with pytest.raises(type(error)):
+        asyncio.run(program(check, job, lambda text: None))
+    assert job.attempts == 1
+
+
+@pytest.mark.parametrize("code", [-2, 126, 127, 130, 143])
+def test_interrupted_or_unavailable_probe_stops(upload, monkeypatch, code):
+    from subprocess import CompletedProcess
+
+    from firmware_workbench.preflight import Upload, program
+    from firmware_workbench.runner import Job
+
+    (upload.path.parent / "platformio.ini").write_text(
+        "[env:demo]\nplatform=atmelavr\nboard_build.mcu=atmega328p\nupload_protocol=dryrun\n"
+    )
+    check = Upload.inspect(replace(upload.initial, environment="demo"), "upload", bulk_interval=1)
+    job = Job(check.plan)
+    monkeypatch.setattr(
+        "firmware_workbench.adapters.base.subprocess.run",
+        lambda args, **kw: CompletedProcess(args, code, b"", b"Serial port busy"),
+    )
+    job.wait_for_retry = lambda *args: pytest.fail("cancelled probe retried")
+    with pytest.raises(ValueError, match=f"exited {code}"):
+        asyncio.run(program(check, job, lambda text: None))
+    assert job.attempts == 1
+
+
+@pytest.mark.parametrize(
+    "config,reply",
+    [
+        (
+            "espressif32\nboard_build.mcu=esp32\nupload_protocol=esptool\nupload_port=COM7",
+            b"Chip is ESP32\nMAC: 00:11:22:33:44:55\n",
+        ),
+        (
+            "ststm32\nboard_build.mcu=stm32f407vgt6\nupload_protocol=stlink",
+            b"chipid: 0x413\nserial: 12345678\n",
+        ),
+        ("atmelavr\nboard_build.mcu=atmega328p\nupload_protocol=dryrun", b"\x1e\x95\x0f"),
+    ],
+    ids=["esp32", "stlink", "avr"],
+)
+def test_missing_probe_reply_retries_identification_before_writing(
+    upload, monkeypatch, config, reply
+):
+    from firmware_workbench.preflight import Upload, program
+    from firmware_workbench.runner import Job
+
+    (upload.path.parent / "platformio.ini").write_text(f"[env:demo]\nplatform={config}\n")
+    monkeypatch.setattr("shutil.which", lambda name: name)
+    answers = iter([b"", reply])
+    monkeypatch.setattr("firmware_workbench.adapters.flash.invoke", lambda args: next(answers))
+    monkeypatch.setattr("firmware_workbench.adapters.avr.invoke", lambda args: next(answers))
+    check = Upload.inspect(replace(upload.initial, environment="demo"), "upload", retry=True)
+    if check.device.target.architecture == "AVR":
+        check.device.adapter.signature = reply
+    job = Job(check.plan)
+
+    async def execute(display):
+        assert job.attempts == 2
+        return 0
+
+    async def wait():
+        assert job.attempts == 1
+
+    job.execute = execute
+    job.wait_for_retry = wait
+    assert asyncio.run(program(check, job, lambda text: None)) == 0
+    assert job.successes == 1
+
+
+@pytest.mark.parametrize(
+    "stdout,stderr",
+    [
+        (b"", b"Permission denied\n" + b"tool diagnostics\n" * 80),
+        (b"Permission denied\n", b"Checking programmer\n"),
+    ],
+)
+def test_probe_checks_permission_errors_before_shortening_the_message(
+    upload, monkeypatch, stdout, stderr
+):
+    from subprocess import CompletedProcess
+
+    from firmware_workbench.preflight import Upload, program
+    from firmware_workbench.runner import Job
+
+    (upload.path.parent / "platformio.ini").write_text(
+        "[env:demo]\nplatform=atmelavr\nboard_build.mcu=atmega328p\nupload_protocol=dryrun\n"
+    )
+    check = Upload.inspect(replace(upload.initial, environment="demo"), "upload", retry=True)
+    monkeypatch.setattr(
+        "firmware_workbench.adapters.base.subprocess.run",
+        lambda args, **kw: CompletedProcess(args, 1, stdout, stderr),
+    )
+    job = Job(check.plan)
+    job.wait_for_retry = lambda: pytest.fail("permission failure retried")
+    with pytest.raises(ValueError, match="Permission denied") as error:
+        asyncio.run(program(check, job, lambda text: None))
+    assert len(str(error.value)) < 900
+
+
+@pytest.mark.parametrize("stderr", [b"Read failed", b""])
+def test_failed_memory_read_keeps_device_contents_out_of_diagnostics(monkeypatch, stderr):
+    from subprocess import CompletedProcess
+    from types import SimpleNamespace
+
+    from firmware_workbench.adapters.avr import Avr
+
+    adapter = Avr(SimpleNamespace(mcu="atmega328p", protocol="dryrun", port=""), "")
+    adapter.tool = "avrdude"
+    adapter.sizes["eeprom"] = 8
+    monkeypatch.setattr(
+        "firmware_workbench.adapters.base.subprocess.run",
+        lambda args, **kw: CompletedProcess(args, 1, b"raw-data", stderr),
+    )
+    with pytest.raises(ValueError, match="avrdude exited 1") as error:
+        adapter.read("eeprom")
+    assert "raw-data" not in str(error.value)
+    assert stderr.decode() in str(error.value)
+
+
 @pytest.mark.parametrize("mode", ["retry", "bulk"])
 def test_unavailable_programmer_port_retries_before_pio_and_checks_permissions(
     upload, monkeypatch, mode
@@ -466,6 +668,8 @@ def test_unavailable_programmer_port_retries_before_pio_and_checks_permissions(
     "message,code",
     [
         ("Error: signature mismatch", 1),
+        ("Firmware version mismatch", 1),
+        ("Device version mismatch", 1),
         ("Expected signature for ATmega328P is 1E 95 0F", 1),
         ("Error: verification error, first mismatch at byte 0", 1),
         ("Flash verification failed", 1),

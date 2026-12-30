@@ -24,17 +24,20 @@ class Build:
 
 
 def describe_build(hashes, build, current):
-    """Return the image summary, recorded parameters and full Ctrl+P details."""
+    """Format the same reviewed firmware for the options pane and the upload log."""
     images = application_images(hashes)
     if not images:
-        return Text("No firmware · Build first"), Text(), ""
+        message = "No firmware · Build first"
+        return Text(message), message
     if len({path.stem for path in images}) != 1:
-        return Text("Multiple images · Check F9"), Text(), ""
+        message = "Multiple images · Check F9"
+        return Text(message), message
     summary = Text()
     for image in images:
         info = image.stat()
-        summary.append(image.name, style="bold")
-        summary.append(f" · {info.st_size:,} B · {hashes[image][:10]}\n")
+        name = "".join(c if c.isprintable() else "�" for c in image.name)
+        summary.append(name, style="bold")
+        summary.append(f"\n{info.st_size:,} B · SHA-256 {hashes[image][:10]}\n")
     if build and build.time:
         date = datetime.fromisoformat(build.time).astimezone().strftime("Built %Y-%m-%d %H:%M")
     else:
@@ -42,16 +45,17 @@ def describe_build(hashes, build, current):
     summary.append(date)
     if not build or not build.parameters:
         heading = "No build parameters" if build else "Build parameters unavailable"
-        return summary, Text(heading), date + "\n" + heading
+        summary.append("\n" + heading)
+        return summary, summary.plain
     selected = dict(current)
     ordered = sorted(build.parameters, key=lambda pair: selected.get(pair[0]) == pair[1])
     values = [f"{key}={value}" for key, value in ordered]
+    output = "\n".join([summary.plain, "Build parameters used", *values])
     more = f" · +{len(values) - 3} in Ctrl+P" if len(values) > 3 else ""
-    parameters = Text()
-    parameters.append("Built with" + more, style="bold")
+    summary.append("\nBuilt with" + more, style="bold")
     for line in values[:3]:
-        parameters.append("\n" + line)
-    return summary, parameters, "\n".join([date, "Build parameters used", *values])
+        summary.append("\n" + line)
+    return summary, output
 
 
 def record_key(settings, image_key):
