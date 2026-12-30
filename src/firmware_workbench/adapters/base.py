@@ -1,13 +1,24 @@
 """External programmer processes use explicit argument lists and private working files."""
 
+import os
 import re
 import shutil
+import signal
 import subprocess
+from contextlib import suppress
+from contextvars import ContextVar
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 from ..runner import external_environment
 from ..targets import TargetInfo
+
+PROGRAMMER_TIMEOUT = 180
+
+# Only upload identification runs in a cancellable worker. Direct device
+# operations, including writes, keep their own timeout and authorization.
+probe_stop = ContextVar("probe_stop", default=None)
 
 
 class TargetError(ValueError):
@@ -23,16 +34,40 @@ class ProgrammerExit(ValueError):
         super().__init__(f"{status} · {excerpt}" if excerpt else status)
 
 
+def run_programmer(args, *, cwd):
+    options = dict(cwd=cwd, env=external_environment(), stdin=subprocess.DEVNULL)
+    stop = probe_stop.get()
+    if stop is None:
+        return subprocess.run(args, **options, capture_output=True, timeout=PROGRAMMER_TIMEOUT)
+    if stop.is_set():
+        raise InterruptedError("Device check stopped.")
+    with subprocess.Popen(
+        args,
+        **options,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=os.name == "posix",
+    ) as process:
+        deadline = monotonic() + PROGRAMMER_TIMEOUT
+        while not stop.is_set() and monotonic() < deadline:
+            try:
+                stdout, stderr = process.communicate(timeout=0.1)
+                return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)
+            except subprocess.TimeoutExpired:
+                continue
+        with suppress(ProcessLookupError):
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            else:
+                process.kill()
+        if stop.is_set():
+            raise InterruptedError("Device check stopped.")
+        raise subprocess.TimeoutExpired(args, PROGRAMMER_TIMEOUT)
+
+
 def invoke(args: list[str], folder: Path | None = None, *, raw_output=False) -> bytes:
     try:
-        result = subprocess.run(
-            args,
-            cwd=folder,
-            env=external_environment(),
-            capture_output=True,
-            stdin=subprocess.DEVNULL,
-            timeout=180,
-        )
+        result = run_programmer(args, cwd=folder)
     except subprocess.TimeoutExpired as error:
         raise ValueError("Programmer timeout. Inspect the device before retrying.") from error
     if result.returncode:

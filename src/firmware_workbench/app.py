@@ -111,7 +111,7 @@ class Workbench(App):
         ("f3", "settings", "Settings"),
         ("f4", "save", "Save"),
         ("f5", "execute", "Run"),
-        ("f6", "stop", "Stop"),
+        Binding("f6", "stop", "Stop", priority=True),
         ("f7", "console", "Log"),
         ("f8", "device", "Device"),
         ("f9", "artifacts", "Files"),
@@ -1261,7 +1261,7 @@ class Workbench(App):
 
     def action_stop(self):
         job = self.job
-        if not job or job.stopping:
+        if not job or job.stopping or not job.resume.is_set():
             return
         if (
             not job.waiting

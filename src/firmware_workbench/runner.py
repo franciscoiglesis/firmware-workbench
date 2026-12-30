@@ -6,6 +6,7 @@ import os
 import re
 import signal
 import sys
+import threading
 from collections.abc import Callable
 from contextlib import suppress
 from math import ceil
@@ -60,6 +61,7 @@ class Job:
         self.plan = plan
         self.process: asyncio.subprocess.Process | None = None
         self.stop_requested = asyncio.Event()
+        self.stop_probe = threading.Event()
         self.attempts = 0
         self.successes = 0
         self.waiting = False
@@ -199,6 +201,7 @@ class Job:
                 self.countdown(None)
 
     async def stop(self) -> None:
+        self.stop_probe.set()
         self.stop_requested.set()
         self.resume.set()
         process = self.process

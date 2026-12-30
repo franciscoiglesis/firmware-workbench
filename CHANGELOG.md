@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.1 — 2026-12-30
+
+- Keep F6 available in dialogs and stop a stalled programmer check after confirmation.
+- Keep inherited and unset boolean parameters intact when using or resetting Ctrl+B.
+- Match PlatformIO's legacy MCU, clock and script options. Include hooks from the environment in upload review and report out-of-range board frequencies.
+- Reject special firmware files before upload. Skip unreadable script manifests and changed links in F9. Show binary previews for uppercase extensions.
+- Create serial captures with owner-only permissions on POSIX.
+
 ## 1.6.0 — 2026-12-30
 
 - Show a live **Bulk upload** countdown before the first upload and after each success. Adjust the pause beside the checkbox. The default is seven seconds.

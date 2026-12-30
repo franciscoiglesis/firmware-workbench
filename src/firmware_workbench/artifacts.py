@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import stat
 import struct
 from pathlib import Path
 
@@ -129,7 +130,7 @@ def usage(files: list[Path], target: TargetInfo, reports=None) -> str:
         return report
     elf = next((file for file in files if file.name == "firmware.elf"), None)
     if not elf:
-        elf = next((file for file in files if file.suffix == ".elf"), None)
+        elf = next((file for file in files if file.suffix.lower() == ".elf"), None)
     try:
         flash, ram = memory(elf) if elf else (None, None)
     except (OSError, ValueError, struct.error):
@@ -152,11 +153,13 @@ class Artifacts(ModalScreen):
         rows = []
         for path in self.files:
             try:
-                size = path.stat().st_size
+                info = path.lstat()
             except OSError:
                 continue
+            if not stat.S_ISREG(info.st_mode):
+                continue
             visible.append(path)
-            rows.append(Text(f"{path.name}    {size:,} B"))
+            rows.append(Text(f"{path.name}    {info.st_size:,} B"))
         missing = len(visible) != len(self.files)
         self.files = visible
         with Vertical(classes="dialog wide", id="file-panel"):
@@ -174,14 +177,18 @@ class Artifacts(ModalScreen):
     def highlight_file(self, event):
         path = self.files[event.option_index]
         try:
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise OSError("Build files changed. Reopen F9 to refresh.")
             with path.open("rb") as file:
                 prefix = file.read(48)
+                file.seek(0)
+                checksum = hashlib.file_digest(file, "sha256").hexdigest()
             sample = (
                 prefix.hex(" ")
-                if path.suffix in (".bin", ".elf")
+                if path.suffix.lower() in (".bin", ".elf")
                 else prefix.decode("utf-8", "replace")
             )
-            detail = f"{path}\nSHA-256   {digest(path)}\n{sample}"
+            detail = f"{path}\nSHA-256   {checksum}\n{sample}"
         except OSError as error:
             detail = str(error)
         self.query_one("#file-detail", Static).update(detail)

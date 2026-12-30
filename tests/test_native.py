@@ -144,8 +144,13 @@ def test_native_monitor(project, tmp_path):
             os.write(master, b"data\xff\x00")
 
     try:
-        assert asyncio.run(Job(settings.plan("monitor")).execute(receive)) == 0
+        previous = os.umask(0o022)
+        try:
+            assert asyncio.run(Job(settings.plan("monitor")).execute(receive)) == 0
+        finally:
+            os.umask(previous)
         assert path.read_bytes() == b"data\xff\x00"
+        assert path.stat().st_mode & 0o077 == 0
         assert "data" not in "".join(data)
     finally:
         os.close(master)
@@ -183,6 +188,27 @@ def test_script_artifacts_for_default_environment(tmp_path):
     project = Project.read(str(tmp_path / "build.py"))
     assert not project.error
     assert "7 bytes" in project.artifacts()
+
+
+def test_script_manifest_must_be_a_regular_file(tmp_path, monkeypatch):
+    from firmware_workbench.adapters.script import Project
+
+    (tmp_path / "platformio.ini").write_text("[env:sample]\n")
+    manifest = tmp_path / ".pio/build/sample/firmware.build.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"log_level": "INFO", "debug_baud": 9600, "source_tag": "v2"}')
+    project = Project.read(str(tmp_path / "build.py"))
+    assert "INFO / 9600" in project.artifacts()
+    manifest.unlink()
+    os.mkfifo(manifest)
+    original = Path.open
+
+    def guarded_open(file, *args, **kwargs):
+        assert file != manifest, "Opening a FIFO would hang the console"
+        return original(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", guarded_open)
+    assert "No readable build manifest" in project.artifacts()
 
 
 def test_native_high_speed_and_cli_help(project):

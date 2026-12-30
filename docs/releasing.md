@@ -1,6 +1,6 @@
 # Release preparation
 
-Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.6.0` and `v1.6.0`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
+Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.6.1` and `v1.6.1`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
 
 Test current commands and data formats with profiles and backups created by the build under test. Keep checks for damaged data, incorrect targets and simulator backups used on physical devices.
 
@@ -9,7 +9,7 @@ Test current commands and data formats with profiles and backups created by the 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.6.0
+out=dist/v1.6.1
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -27,9 +27,9 @@ Use a separate environment on each target architecture. This example uses uv wit
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_workbench-1.6.0-py3-none-any.whl" \
+  --with "$out/firmware_workbench-1.6.1-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-workbench-1.6.0-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-workbench-1.6.1-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.

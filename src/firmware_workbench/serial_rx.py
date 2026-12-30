@@ -85,7 +85,11 @@ def main() -> int:
                 raise FileExistsError("Capture already exists. Choose a new output file.")
             port = open_port(args.debug_port, args.baud)
             stack.callback(port.close)
-            output = stack.enter_context(args.output.open("xb")) if args.output else None
+            output = None
+            if args.output:
+                output = stack.enter_context(
+                    open(args.output, "xb", opener=lambda p, flags: os.open(p, flags, 0o600))
+                )
             pending = Queue(16)
             if sys.stdin is not None and not sys.stdin.isatty():
                 Thread(target=read_input, args=(pending, args.framed_input), daemon=True).start()

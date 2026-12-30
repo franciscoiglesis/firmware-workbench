@@ -15,7 +15,7 @@ F8 is available with a selected PlatformIO environment. Tools must be on PATH. A
 
 Review the target, protocol and port. **Ctrl+P** opens the full command. When confirming an upload, use **Details** for the reviewed command and full image paths and hashes. Esc returns to confirmation. A port explicitly selected in F3 takes priority, followed by [`PLATFORMIO_UPLOAD_PORT`](https://docs.platformio.org/en/latest/projectconf/sections/env/options/upload/upload_port.html) and project settings. The console passes the resolved port explicitly. Use a specific local port for serial identification. Wildcards and unresolved port variables block the upload.
 
-**Upload only** checks the active build directory, including workspace and build directory overrides. It records SHA-256 for each local HEX, BIN and ELF file there, including companion images such as `partitions.bin`. Linked images are rejected. It checks HEX records, ELF structure and known AVR limits. The console compares the configuration, command, target and image set again after confirmation and after any identity probe. Automatic cleaning is disabled to preserve the reviewed files.
+**Upload only** checks the active build directory, including workspace and build directory overrides. It records SHA-256 for each local HEX, BIN and ELF file there, including companion images such as `partitions.bin`. All images must be regular files. Links are rejected. It checks HEX records, ELF structure and known AVR limits. The console compares the configuration, command, target and image set again after confirmation and after any identity probe. Automatic cleaning is disabled to preserve the reviewed files.
 
 **Build + upload** delegates compilation and programming to one PlatformIO target. A supported standalone adapter performs an identity check before live uploads with standard settings. Custom uploaders and unsupported protocols own their device checks. The preview indicates delegation. Project hooks and external upload commands can use other inputs or change where they write. Only use trusted projects. Keep the build directory and configuration unchanged until the command finishes.
 
@@ -32,7 +32,7 @@ In PlatformIO **Upload only**, choose one repeat mode or leave both off for a si
 
 Enter a positive number of seconds beside **Bulk upload**. The default is `7`. Fractions such as `2.5` are allowed. The countdown at the bottom of the log starts when you confirm and restarts after each successful upload. Each device check begins when the countdown ends. Choose enough time to move the programmer between compatible boards. **A board left connected can be written again.** Bulk upload has its own confirmation preference.
 
-Press **F6** during a pause to stop immediately. Interrupting active programming asks for confirmation. F10 records one event with the attempt count. The bulk result counts successful uploads, even if several went to the same board.
+Press **F6** during a pause to stop immediately, even with a dialog open. During a device check or active programming, confirm the interruption to stop the tool. F10 records one event with the attempt count. The bulk result counts successful uploads, even if several went to the same board.
 
 Both modes retry failed programmer checks and PlatformIO uploads by default, even when the tool returns an unfamiliar error or no diagnostic. A new upload waits for the previous PlatformIO process to exit. If a helper keeps the output stream open, the workbench drains it for up to half a second after PlatformIO exits.
 

@@ -159,11 +159,14 @@ class Project:
                 value = "unavailable"
             lines.append(f"{path.name:<16} {value:>15}")
         try:
-            data = json.loads((folder / "firmware.build.json").read_text(encoding="utf-8"))
+            manifest = folder / "firmware.build.json"
+            if manifest.is_symlink() or not manifest.is_file():
+                raise ValueError("Expected a regular build manifest.")
+            data = json.loads(manifest.read_text(encoding="utf-8"))
             lines.append(
                 f"\nLast manifest · {data['log_level']} / {data['debug_baud']}\n"
                 f"Source tag     {data['source_tag']}"
             )
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
             lines.append("\nNo readable build manifest.")
         return "\n".join(lines)

@@ -11,6 +11,8 @@ from .dialogs import Confirm
 from .native import NativeProject
 from .widgets import StateCheckbox
 
+BOOLEANS = {"1": True, "true": True, "0": False, "false": False}
+
 
 class ParameterPanel(ModalScreen):
     BINDINGS = [
@@ -58,8 +60,17 @@ class ParameterPanel(ModalScreen):
                         if item.binding == "generated":
                             yield Static("Automatic", classes="muted")
                         else:
-                            if item.choices:
-                                choices = list(item.choices)
+                            choices = list(item.choices)
+                            if (
+                                item.kind == "boolean"
+                                and not choices
+                                and (
+                                    item.value.lower() not in BOOLEANS
+                                    or value.lower() not in BOOLEANS
+                                )
+                            ):
+                                choices = ["0", "1"]
+                            if choices:
                                 for inherited in (item.value, value):
                                     if inherited not in choices:
                                         choices.insert(0, inherited)
@@ -72,7 +83,10 @@ class ParameterPanel(ModalScreen):
                                 )
                             elif item.kind == "boolean":
                                 yield StateCheckbox(
-                                    "Enabled", value=value == "1", id=control, compact=True
+                                    "Enabled",
+                                    value=BOOLEANS[value.lower()],
+                                    id=control,
+                                    compact=True,
                                 )
                             else:
                                 yield Input(
@@ -122,7 +136,12 @@ class ParameterPanel(ModalScreen):
 
     def value(self, key):
         widget = self.query_one("#param-" + key)
-        return str(int(widget.value)) if isinstance(widget, Checkbox) else str(widget.value)
+        if isinstance(widget, Checkbox):
+            inherited = self.fields[key].value
+            if key not in self.edits and widget.value == BOOLEANS.get(inherited.lower()):
+                return inherited
+            return str(int(widget.value))
+        return str(widget.value)
 
     def on_select_changed(self, event):
         self.update_origin(event.select.id)
@@ -144,7 +163,7 @@ class ParameterPanel(ModalScreen):
         if not item or item.binding == "generated":
             return
         widget = self.query_one("#param-" + key)
-        widget.value = item.value == "1" if isinstance(widget, Checkbox) else item.value
+        widget.value = BOOLEANS[item.value.lower()] if isinstance(widget, Checkbox) else item.value
         self.update_origin(widget.id)
 
     def on_button_pressed(self, event):

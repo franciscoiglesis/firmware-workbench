@@ -114,6 +114,41 @@ def test_port_extends_diamond():
     assert checked.device.adapter.port == schedule(cfg.plan("build-upload"))["port"]
 
 
+def test_legacy_board_options_override_inherited_defaults():
+    settings = project(
+        "board_mcu=atmega168\nboard_f_cpu=8000000L\n",
+        "[env]\n" + AVR + "board_build.f_cpu=16000000L\n",
+    )
+    core = ProjectConfig()
+    target = Upload.inspect(settings, "build-upload").device.target
+    assert target.mcu == core.get("env:lab", "board_build.mcu") == "atmega168"
+    assert core.get("env:lab", "board_build.f_cpu") == "8000000L"
+    assert target.frequency == "8 MHz"
+
+
+@pytest.mark.parametrize(
+    "source", ["extra_script", "PLATFORMIO_EXTRA_SCRIPT", "PLATFORMIO_EXTRA_SCRIPTS"]
+)
+def test_external_hooks_are_included_in_review(source, monkeypatch):
+    options = AVR
+    if source == "extra_script":
+        options += "extra_script=pre:flags.py\n"
+    else:
+        monkeypatch.setenv(source, "pre:flags.py")
+    settings = project(options)
+    write("flags.py", b'level = os.getenv("LAB_LEVEL", "10")\nraise RuntimeError()\n')
+    assert ProjectConfig().get("env:lab", "extra_scripts") == ["pre:flags.py"]
+    checked = Upload.inspect(settings, "build-upload")
+    assert "Project hooks" in checked.summary
+    assert "LAB_LEVEL" in checked.device.project.parameters("lab")
+
+
+def test_invalid_board_frequency_has_an_actionable_error():
+    project(AVR + "board_build.f_cpu=" + "9" * 400 + "\n")
+    with pytest.raises(ValueError, match="f_cpu"):
+        NativeProject.read(".").target("lab")
+
+
 def test_port_bracket_wildcard():
     with pytest.raises(ValueError):
         Upload.inspect(project(SERIAL.replace("COM4", "COM[49]")), "build-upload")
@@ -504,6 +539,47 @@ def test_file_disappears_during_open():
             assert app.is_running
 
     asyncio.run(scenario())
+
+
+def test_file_browser_handles_uppercase_binary_extensions():
+    project()
+    write(".pio/build/lab/firmware.BIN", b"\xff\x00DATA")
+    app = Workbench(Path("prefs.json"), project=Path.cwd())
+
+    async def scenario():
+        async with app.run_test(size=(120, 32)) as pilot:
+            await pilot.press("f9")
+            assert "ff 00 44 41 54 41" in str(app.screen.query_one("#file-detail", Static).content)
+
+    asyncio.run(scenario())
+
+
+def test_file_browser_rechecks_after_selection():
+    project()
+    write(".pio/build/lab/a.bin", b"AAA")
+    image = write(".pio/build/lab/b.bin", b"BBB")
+    app = Workbench(Path("prefs.json"), project=Path.cwd())
+
+    async def scenario():
+        async with app.run_test(size=(120, 32)) as pilot:
+            await pilot.press("f9")
+            image.unlink()
+            image.symlink_to("a.bin")
+            await pilot.press("down")
+            detail = str(app.screen.query_one("#file-detail", Static).content)
+            assert "Reopen F9" in detail
+            assert "41 41 41" not in detail
+
+    asyncio.run(scenario())
+
+
+def test_upload_requires_regular_companion_images():
+    settings = project()
+    image = write(".pio/build/lab/firmware.bin", b"APP")
+    assert image.resolve() in Upload.inspect(settings, "upload").images
+    os.mkfifo(image.with_name("partitions.bin"))
+    with pytest.raises(ValueError, match="partitions.bin"):
+        Upload.inspect(settings, "upload")
 
 
 def test_elf_report_same_timestamp():

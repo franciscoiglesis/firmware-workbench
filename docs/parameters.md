@@ -18,7 +18,7 @@ Only Write INI modifies the project. Remember that an environment extending the 
 
 - The active environment, including inherited settings, `custom_*` options, simple `-DNAME=value` definitions in `build_flags` and matching removals in `build_unflags`.
 - Literal defaults in guarded C/C++ definitions under the project source, include and library directories. The scan skips links, hidden directories and build output. It examines up to 600 source files, 512 KB per file and 8 MB in total.
-- Local Python `extra_scripts`. Static analysis recognizes common uses of `os.environ.get`, `os.getenv`, `env.GetProjectOption`, literal maps, membership checks and `CPPDEFINES`. A generated value appears as read-only. A directly recognized `UPLOAD_SPEED` environment override belongs to the programmer.
+- Local Python `extra_scripts`, including the legacy `extra_script` option and scripts supplied through `PLATFORMIO_EXTRA_SCRIPTS` or `PLATFORMIO_EXTRA_SCRIPT`. Static analysis recognizes common uses of `os.environ.get`, `os.getenv`, `env.GetProjectOption`, literal maps, membership checks and `CPPDEFINES`. A generated value appears as read-only. A directly recognized `UPLOAD_SPEED` environment override belongs to the programmer.
 - Optional project metadata in `fwbench.toml`.
 
 Discovery does not execute scripts or evaluate C++ expressions. Conditional compilation, dynamically built names and custom build systems may prevent detection. Review the build output for the actual compiler settings. Open only trusted projects. A real build executes the project's own scripts.

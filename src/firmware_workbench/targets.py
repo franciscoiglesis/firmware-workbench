@@ -7,6 +7,12 @@ from configparser import ConfigParser
 from dataclasses import dataclass
 from pathlib import Path
 
+ENV_ALIASES = {
+    "board_mcu": "board_build.mcu",
+    "board_f_cpu": "board_build.f_cpu",
+    "extra_script": "extra_scripts",
+}
+
 
 def multi_values(value: str) -> list[str]:
     parts = value.split("\n" if "\n" in value else ", ")
@@ -27,6 +33,12 @@ def section_options(config: ConfigParser, name: str) -> dict[str, str]:
             return {}
         visiting.add(key)
         values = dict(config[key])
+        if name.startswith("env:") or name == "env":
+            # Core takes the first local spelling before considering any parent.
+            canonical = {}
+            for option, value in values.items():
+                canonical.setdefault(ENV_ALIASES.get(option, option), value)
+            values.update(canonical)
         inherited = {}
         for parent in multi_values(values.get("extends", "")):
             inherited.update(section(parent))
@@ -83,6 +95,9 @@ def options(
         result["upload_port"] = port
     if flags := os.getenv("PLATFORMIO_UPLOAD_FLAGS"):
         result["upload_flags"] = result.get("upload_flags", "") + "\n" + flags
+    if hooks := os.getenv("PLATFORMIO_EXTRA_SCRIPTS") or os.getenv("PLATFORMIO_EXTRA_SCRIPT"):
+        existing = result.get("extra_scripts")
+        result["extra_scripts"] = f"{existing}\n{hooks}" if existing else hooks
 
     def expand(match):
         key = match[1]
@@ -194,6 +209,8 @@ class TargetInfo:
         if not mcu and family == "AVR" and re.fullmatch(r"(?i)(attiny|atmega|avr)\d+\w*", board):
             mcu = board.lower()
         freq = number(field("build", "f_cpu"))
+        if freq.bit_length() > 64:
+            raise ValueError("board_build.f_cpu is out of range. Check the board frequency.")
         protocol = values.get("upload_protocol", field("upload", "protocol"))
         if not protocol and platform == "espressif32":
             protocol = "esptool"

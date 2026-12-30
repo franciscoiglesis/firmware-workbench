@@ -565,6 +565,40 @@ def test_build_stamp_survives_a_failed_link(lab):
     assert build_identity(files[:1], lab.plan("build").parameters) != current
 
 
+def test_inherited_booleans_survive_use_and_reset_without_overrides(lab, monkeypatch):
+    from textual.widgets import Checkbox
+
+    with Path("platformio.ini").open("a") as ini:
+        ini.write("[env:other]\ncustom_enabled = true\ncustom_disabled = False\n")
+    Path("fwbench.toml").write_text(
+        '[parameters.LAB_FLAG]\ntype="boolean"\nbinding="environment"\ndefault=false\n'
+    )
+    monkeypatch.setenv("LAB_FLAG", "TRUE")
+    path = Path("prefs.json")
+    Profiles.initial().save(path, "Profile", replace(lab, environment="other"))
+    app = Workbench(path)
+
+    async def scenario():
+        async with app.run_test(size=(90, 32)) as pilot:
+            await pilot.press("ctrl+b")
+            panel = app.screen
+            control = panel.query_one("#param-custom_enabled", Checkbox)
+            assert control.value and panel.query_one("#param-LAB_FLAG", Checkbox).value
+            assert not panel.query_one("#param-custom_disabled", Checkbox).value
+            control.toggle()
+            await pilot.press("ctrl+enter")
+            assert app.form.read().parameters == {"custom_enabled": "0"}
+            await pilot.press("ctrl+b")
+            panel = app.screen
+            panel.query_one("#reset-custom_enabled").press()
+            await pilot.pause()
+            assert panel.query_one("#param-custom_enabled", Checkbox).value
+            await pilot.press("ctrl+enter")
+            assert not app.form.read().parameters
+
+    asyncio.run(scenario())
+
+
 def test_parameter_reset_can_restore_inherited_nonstandard_value(lab, monkeypatch):
     from textual.widgets import Select
 
@@ -581,6 +615,23 @@ def test_parameter_reset_can_restore_inherited_nonstandard_value(lab, monkeypatc
             panel.query_one("#reset-DEMO_LOG").press()
             await pilot.pause()
             assert panel.query_one("#param-DEMO_LOG", Select).value == "debug"
+            await pilot.press("ctrl+enter")
+            assert not app.form.read().parameters
+
+    asyncio.run(scenario())
+
+
+def test_boolean_without_a_default_is_not_set_to_zero(lab, monkeypatch):
+    Path("fwbench.toml").write_text(
+        '[parameters.LAB_FLAG]\ntype="boolean"\nbinding="environment"\n'
+    )
+    monkeypatch.delenv("LAB_FLAG", raising=False)
+    app = Workbench(Path("prefs.json"))
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            await pilot.press("ctrl+b")
+            assert app.screen.value("LAB_FLAG") == ""
             await pilot.press("ctrl+enter")
             assert not app.form.read().parameters
 

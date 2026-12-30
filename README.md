@@ -4,7 +4,7 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
-For **1.6.0** with a live bulk upload countdown, [start from source](#start-from-source).
+For **1.6.1** with a live bulk upload countdown, [start from source](#start-from-source).
 
 ## Install Firmware Workbench 1.3.0
 
@@ -152,7 +152,7 @@ Toggle **Follow output** during monitoring, including in F7, to hold your readin
 
 Select **Recover USB** below **List ports** in the left menu and press F5. The [recovery dialog](docs/devices.md#recover-usb) can reconnect the active native monitor, or reset an eligible adapter while idle.
 
-The native monitor locks connection settings while active. Ctrl+T shows the actual destination. Stop the session before changing ports. A failed port open leaves the capture name available. On POSIX systems, the monitor restores the previous terminal settings on a normal close or a graceful F6 stop.
+The native monitor locks connection settings while active. Ctrl+T shows the actual destination. Stop the session before changing ports. A failed port open leaves the capture name available. On POSIX systems, new captures are private to the owner. The monitor restores the previous terminal settings on a normal close or a graceful F6 stop.
 
 ## Optional scripts
 

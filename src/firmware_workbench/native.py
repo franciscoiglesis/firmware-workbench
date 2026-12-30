@@ -145,6 +145,8 @@ class NativeProject:
                     raise ValueError(f"Cannot review linked firmware · {file.name}")
             elif file.is_file():
                 files.append(file)
+            elif for_upload and suffix != ".map":
+                raise ValueError(f"Expected a regular firmware file · {file.name}")
         return sorted(files)
 
     def artifacts(self, environment: str) -> str:

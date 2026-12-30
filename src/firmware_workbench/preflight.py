@@ -8,7 +8,7 @@ import signal
 from dataclasses import dataclass
 from pathlib import Path
 
-from .adapters.base import ProgrammerExit, TargetError
+from .adapters.base import ProgrammerExit, TargetError, probe_stop
 from .adapters.flash import Esp
 from .artifacts import image_hashes
 from .commands import Settings
@@ -216,6 +216,11 @@ class TransportFailure:
 
 
 async def program(upload: Upload, job: Job, display):
+    def verify():
+        # asyncio.to_thread gives this check its own copy of the context.
+        probe_stop.set(job.stop_probe)
+        return upload.verify()
+
     identity = None
     bulk = upload.bulk_interval is not None
     if bulk:
@@ -231,12 +236,16 @@ async def program(upload: Upload, job: Job, display):
             display(data)
 
         try:
-            verified = await asyncio.to_thread(upload.verify)
+            verified = await asyncio.to_thread(verify)
         except ConnectionError as error:
             if not upload.repeating or PERMANENT.search(str(error)):
                 raise
             result = str(error)
             code = None
+        except InterruptedError:
+            if job.stopping:
+                return None
+            raise
         else:
             if job.stopping:
                 return None

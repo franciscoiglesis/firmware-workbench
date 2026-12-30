@@ -196,6 +196,9 @@ def test_no_retry_while_interrupt_confirmation_is_open(upload):
                     await asyncio.sleep(0.02)
             await pilot.press("f6")
             assert isinstance(upload.screen, Confirm) and not upload.screen.query("#remember")
+            dialog = upload.screen
+            await pilot.press("f6")
+            assert upload.screen is dialog and not upload.job.stopping
             (root / "done").touch()
             await pilot.pause(1.3)
             assert len((root / "count").read_text().splitlines()) == 1
@@ -383,6 +386,55 @@ while not Path('release').exists() and time.monotonic() < end:
     asyncio.run(scenario())
 
 
+def test_stop_interrupts_a_stalled_programmer_check(upload, monkeypatch):
+    root = upload.path.parent
+    (root / "platformio.ini").write_text(
+        "[env:demo]\nplatform=atmelavr\nboard_build.mcu=atmega328p\nupload_protocol=dryrun\n"
+    )
+    tool = root / ".venv/bin/avrdude"
+    tool.write_text(
+        """#!/usr/bin/env python
+import os, time
+from pathlib import Path
+here = Path(__file__).resolve().parents[2]
+(here / 'probing').write_text(str(os.getpid()))
+end = time.monotonic() + 6
+while time.monotonic() < end and not (here / 'release').exists():
+    time.sleep(.02)
+"""
+    )
+    tool.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tool.parent) + os.pathsep + os.environ["PATH"])
+
+    async def scenario():
+        async with upload.run_test() as pilot:
+            upload.menu.highlighted = upload.menu.get_option_index("upload")
+            await pilot.pause()
+            await pilot.click("#retry")
+            await pilot.press("f5")
+            await pilot.click("#confirm")
+            try:
+                async with asyncio.timeout(3):
+                    while not (root / "probing").is_file():
+                        await asyncio.sleep(0.02)
+                await pilot.press("f6")
+                assert isinstance(upload.screen, Confirm)
+                await pilot.click("#confirm")
+                async with asyncio.timeout(1.5):
+                    while upload.job:
+                        await asyncio.sleep(0.02)
+                assert "Stopped" in str(upload.query_one("#exit").content)
+                if os.name == "posix":
+                    with pytest.raises(ProcessLookupError):
+                        os.kill(int((root / "probing").read_text()), 0)
+                assert not (root / "count").exists()
+            finally:
+                (root / "release").touch()
+                await upload.workers.wait_for_complete()
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize(
     "message",
     [
@@ -525,7 +577,7 @@ def test_interrupted_or_unavailable_probe_stops(upload, monkeypatch, code):
     check = Upload.inspect(replace(upload.initial, environment="demo"), "upload", bulk_interval=1)
     job = Job(check.plan)
     monkeypatch.setattr(
-        "firmware_workbench.adapters.base.subprocess.run",
+        "firmware_workbench.adapters.base.run_programmer",
         lambda args, **kw: CompletedProcess(args, code, b"", b"Serial port busy"),
     )
     delays = []
@@ -605,7 +657,7 @@ def test_probe_checks_permission_errors_before_shortening_the_message(
     )
     check = Upload.inspect(replace(upload.initial, environment="demo"), "upload", retry=True)
     monkeypatch.setattr(
-        "firmware_workbench.adapters.base.subprocess.run",
+        "firmware_workbench.adapters.base.run_programmer",
         lambda args, **kw: CompletedProcess(args, 1, stdout, stderr),
     )
     job = Job(check.plan)
@@ -822,6 +874,27 @@ def test_bulk_initial_countdown_stops_without_touching_the_board(upload, monkeyp
                 json.loads(upload.history_path.read_text())["result"] == "Stopped · Bulk 0 attempts"
             )
             assert not (upload.path.parent / "count").exists()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("shortcut", ["f1", "f4", "f9", "f10"])
+def test_f6_stops_bulk_countdown_from_dialogs(upload, shortcut):
+    async def scenario():
+        async with upload.run_test(size=(80, 24)) as pilot:
+            await select_bulk(upload, pilot)
+            await pilot.press("f5")
+            await pilot.click("#confirm")
+            job = upload.job
+            try:
+                assert job.waiting
+                await pilot.press(shortcut, "f6")
+                assert job.stopping
+                await asyncio.wait_for(upload.workers.wait_for_complete(), 1)
+                assert job.attempts == 0
+            finally:
+                await job.stop()
+                await upload.workers.wait_for_complete()
 
     asyncio.run(scenario())
 
