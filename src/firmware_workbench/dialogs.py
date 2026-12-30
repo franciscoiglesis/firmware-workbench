@@ -9,6 +9,8 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, DirectoryTree, Input, OptionList, Select, Static
 
+from fwbench_core.serial import encode
+
 from .profiles import check_name
 from .widgets import StateCheckbox
 
@@ -299,16 +301,8 @@ class Transmit(ModalScreen[bytes]):
         value = self.query_one(Input).value
         mode = self.query_one(Select).value
         try:
-            data = (
-                bytes.fromhex(value)
-                if mode == "hex"
-                else (value + ("\n" if mode == "line" else "")).encode()
-            )
-            if not 1 <= len(data) <= 4096:
-                raise ValueError
-        except ValueError:
-            self.query_one("#tx-status", Static).update(
-                "Enter 1–4096 bytes. Use pairs of digits in hex mode."
-            )
+            data = encode(mode, value)
+        except ValueError as error:
+            self.query_one("#tx-status", Static).update(str(error))
             return
         self.dismiss(data)

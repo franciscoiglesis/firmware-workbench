@@ -1,6 +1,6 @@
 # Release preparation
 
-Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.6.1` and `v1.6.1`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
+Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.7.0` and `v1.7.0`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
 
 Test current commands and data formats with profiles and backups created by the build under test. Keep checks for damaged data, incorrect targets and simulator backups used on physical devices.
 
@@ -9,7 +9,7 @@ Test current commands and data formats with profiles and backups created by the 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.6.1
+out=dist/v1.7.0
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -27,9 +27,9 @@ Use a separate environment on each target architecture. This example uses uv wit
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_workbench-1.6.1-py3-none-any.whl" \
+  --with "$out/firmware_workbench-1.7.0-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-workbench-1.6.1-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-workbench-1.7.0-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
@@ -95,3 +95,26 @@ In the ATtiny3217 test environment only, set `targets = upload`. Select **Build*
 AVRDUDE 8.3 dryrun covered simulated AVR signatures, Flash verification, backup and restoration, EEPROM editing and fuse guards. Serial tests use Linux pseudo-terminals. ESP32, ST-Link and pymcuprog device interactions use controlled test doubles. These checks do not qualify physical hardware. Test the relevant adapter and exact board independently before a production rollout.
 
 F6 process-group cancellation was exercised on Linux, including a child that held the output stream open after the parent exited. On Windows the console terminates the direct process and bounds the wait for output. Native Windows behavior still needs confirmation. Test macOS on its target architectures before distributing those builds.
+
+## Android release
+
+Use the [Android build instructions](android.md#development). Gradle reads the desktop version from `pyproject.toml`. Run the debug unit, lint and connected checks. On an Android phone with USB host, verify the following on spare hardware before distributing an APK:
+
+1. Compile separate known test images for ATtiny3217 and ATtiny1616. Export from F9. Compare each digest and recorded parameters with the phone. Open a plain HEX and select the MCU manually. Reject a corrupted image and a wrong target before writing.
+2. Connect an ATmega328 running jtag2updi through CH340. Check USB denial, grant and unplug handling. Confirm identification, a single reviewed write and an independent verification on each part. Compare flash with an independent desktop read, including unchanged partial pages. A different image must fail verification. Do not disturb active writes.
+3. Exercise a separate UART and an independent port on a supported multichannel adapter. Exchange text and hex, export a raw capture and compare incoming bytes. Verify that outgoing bytes and raw payloads are absent from history. Test stop and reconnect.
+4. Test a narrow display, soft keyboard, dark theme, Back, rotation, notifications and background return. The selected file, inputs and operation status must survive recreation without dispatching a second job. After process loss, review the interruption before starting again.
+
+Keep the production keystore outside the checkout. Use Android build tools on PATH and supply the path to the existing signing key in `FWBENCH_KEYSTORE`. Let apksigner request its passwords privately. Run from the repository root after the platform checks.
+
+```sh
+out=dist/v1.7.0
+mkdir -p "$out"
+(cd android && ./gradlew assembleRelease)
+apk="$out/firmware-workbench-1.7.0-android.apk"
+apksigner sign --ks "$FWBENCH_KEYSTORE" --out "$apk" android/build/outputs/apk/release/FirmwareWorkbench-release-unsigned.apk
+apksigner verify --verbose --print-certs "$apk"
+(cd "$out" && sha256sum firmware* > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
+```
+
+Check the signing certificate against the expected release identity. Repeat the on-device checks with the signed APK. Do not publish development signatures, unsigned APKs or unverified builds.

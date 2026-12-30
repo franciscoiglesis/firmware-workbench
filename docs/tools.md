@@ -29,4 +29,8 @@ See [device tools](devices.md) for direct adapter requirements and limitations. 
 
 ## Development tools
 
-Firmware Workbench 1.6.1 uses Hatchling for Python packages and PyInstaller 6.22.3 with CPython 3.13.18 for the portable applications. See the [release guide](releasing.md) for the packaging steps and platform checks.
+Firmware Workbench 1.7.0 uses Hatchling for Python packages and PyInstaller 6.22.3 with CPython 3.13.18 for the portable applications. See the [release guide](releasing.md) for the packaging steps and platform checks.
+
+## Android
+
+The [Android build](android.md#development) uses JDK 17, the Gradle wrapper, Android Gradle Plugin, Kotlin, Jetpack Compose, Chaquopy and usb-serial-for-android. Versions are pinned in the Android project. The release APK bundles its own Python runtime, serial drivers and the shared core. PlatformIO, AVRDUDE, Textual and pySerial stay on the desktop.

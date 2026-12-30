@@ -8,28 +8,16 @@ import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from fwbench_core.images import allowed
+
 from .targets import multi_values, options, section_options
 
-NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]{0,95}")
-SECRET = re.compile(
-    r"PASSWORD|PASSWD|PASSPHRASE|TOKEN|SECRET|CREDENTIAL|BEARER|(?:^|_)(?:PASS|AUTH|PSK|KEY)(?:_|$)|(?:API|PRIVATE|ACCESS|WIFI|AUTH)_?KEY",
-    re.I,
-)
 SYSTEM = re.compile(
     r"^(?:PATH|HOME|SHELL|USER|COMSPEC|PATHEXT|SYSTEMROOT|TMP|TEMP|TMPDIR|IFS|ENV|BASH_ENV|SHELLOPTS|"
     r"CC|CXX|AR|AS|LD|CFLAGS|CPPFLAGS|CXXFLAGS|LDFLAGS|MAKEFLAGS|GCC_EXEC_PREFIX|"
     r"(?:LD_|DYLD_|PYTHON|PLATFORMIO_|SCONS|GIT_|SSH_|BASH_|PIP_|XDG_|VIRTUAL_ENV|CONDA_|UV_).*)$",
     re.I,
 )
-
-
-def allowed(name):
-    return (
-        isinstance(name, str)
-        and NAME.fullmatch(name)
-        and not SECRET.search(name)
-        and not name.startswith("__")
-    )
 
 
 def scalar(value):

@@ -11,7 +11,9 @@ from rich.text import Text
 from textual import on
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import OptionList, Static
+from textual.widgets import Button, OptionList, Static
+
+from fwbench_core.images import validate_hex as validate_hex
 
 from .targets import TargetInfo
 
@@ -142,7 +144,9 @@ def usage(files: list[Path], target: TargetInfo, reports=None) -> str:
 class Artifacts(ModalScreen):
     BINDINGS = [("escape", "dismiss", "Close")]
 
-    def __init__(self, files, target, reports):
+    def __init__(self, files, target, reports, export=None):
+        self.export = export
+        self.selected = None
         super().__init__()
         self.files = files
         self.target = target
@@ -173,9 +177,21 @@ class Artifacts(ModalScreen):
             with VerticalScroll(id="file-content"):
                 yield Static("Build this environment to see files.", id="file-detail", markup=False)
 
+            if self.export and any(p.suffix.lower() == ".hex" for p in visible):
+                yield Button("Export for mobile", id="export-mobile", disabled=True)
+
+    @on(Button.Pressed, "#export-mobile")
+    def export_selected(self):
+        if self.selected:
+            try:
+                self.app.push_screen(self.export(*self.selected, self.target))
+            except (OSError, RuntimeError, ValueError) as error:
+                self.notify(str(error), severity="error")
+
     @on(OptionList.OptionHighlighted, "#files")
     def highlight_file(self, event):
         path = self.files[event.option_index]
+        self.selected = None
         try:
             if not stat.S_ISREG(path.lstat().st_mode):
                 raise OSError("Build files changed. Reopen F9 to refresh.")
@@ -183,6 +199,8 @@ class Artifacts(ModalScreen):
                 prefix = file.read(48)
                 file.seek(0)
                 checksum = hashlib.file_digest(file, "sha256").hexdigest()
+            if path.suffix.lower() == ".hex":
+                self.selected = (path, checksum)
             sample = (
                 prefix.hex(" ")
                 if path.suffix.lower() in (".bin", ".elf")
@@ -191,52 +209,10 @@ class Artifacts(ModalScreen):
             detail = f"{path}\nSHA-256   {checksum}\n{sample}"
         except OSError as error:
             detail = str(error)
+        for button in self.query("#export-mobile"):
+            button.disabled = self.selected is None
         self.query_one("#file-detail", Static).update(detail)
         self.query_one("#file-content").scroll_home(animate=False)
-
-
-def validate_hex(data: bytes, capacity: int = 0) -> int:
-    """Count non-overlapping data bytes at their absolute Intel HEX addresses."""
-    end = False
-    base = 0
-    ranges = []
-    for line in data.splitlines():
-        try:
-            row = bytes.fromhex(line[1:].decode("ascii"))
-        except ValueError as error:
-            raise ValueError("Invalid Intel HEX encoding.") from error
-        if (
-            end
-            or not line.startswith(b":")
-            or len(line) != 1 + 2 * len(row)
-            or len(row) < 5
-            or len(row) != row[0] + 5
-            or sum(row) % 256
-            or row[3] > 5
-        ):
-            raise ValueError("Invalid Intel HEX length, type or checksum.")
-        kind = row[3]
-        if kind == 0:
-            start = base + int.from_bytes(row[1:3], "big")
-            stop = start + row[0]
-            if stop > (capacity or 1 << 32):
-                raise ValueError("Intel HEX data outside the selected flash region.")
-            if row[0]:
-                ranges.append((start, stop))
-        elif row[1:3] != b"\x00\x00" or row[0] != {1: 0, 2: 2, 3: 4, 4: 2, 5: 4}[kind]:
-            raise ValueError("Invalid Intel HEX address record.")
-        elif kind in (2, 4):
-            base = int.from_bytes(row[4:6], "big") << (4 if kind == 2 else 16)
-        end = kind == 1
-    if not end or not ranges:
-        raise ValueError("Intel HEX is empty or missing its end record.")
-    previous = total = 0
-    for start, stop in sorted(ranges):
-        if start < previous:
-            raise ValueError("Overlapping Intel HEX addresses.")
-        total += stop - start
-        previous = stop
-    return total
 
 
 def application_images(files):

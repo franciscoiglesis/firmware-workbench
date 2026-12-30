@@ -35,6 +35,7 @@ from .devices import Device
 from .dialogs import Confirm, ConnectionPicker, Guide, Preview, ProfileName, Transmit
 from .form import Options, Target
 from .history import History, history, record, reports
+from .mobile import ExportPackage
 from .native import NativeProject, file_listing
 from .operations import Command, Invocation
 from .parameter_ui import ParameterPanel
@@ -786,6 +787,7 @@ class Workbench(App):
                     project.files(settings.environment),
                     project.target(settings.environment),
                     self.reports,
+                    lambda *args: ExportPackage(settings, self.builds, *args),
                 )
             )
         except (OSError, ValueError, RuntimeError) as error:

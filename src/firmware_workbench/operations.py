@@ -6,9 +6,10 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from fwbench_core.serial import RATES as RATES
+from fwbench_core.serial import SERIAL_RATES as SERIAL_RATES
+
 LEVELS = ("OFF", "INFO", "DEBUG", "TRACE")
-RATES = ("9600", "19200", "38400", "57600", "115200")
-SERIAL_RATES = ("1200", "2400", "4800", *RATES, "230400", "460800", "921600", "1000000", "2000000")
 
 
 @dataclass(frozen=True)

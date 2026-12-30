@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "firmware-workbench"
-version = "1.6.1"
+version = "1.7.0"
 authors = [{name = "Francisco Iglesis"}]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -46,3 +46,6 @@ include = [
     "/src", "/tests", "/tools", "/docs", "/run.sh", "/requirements-runtime.txt",
     "/README.md", "/CHANGELOG.md", "/LICENSE", "/pyproject.toml",
 ]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/firmware_workbench", "src/fwbench_core"]

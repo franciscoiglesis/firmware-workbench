@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0 — 2026-12-30
+
+- Export a reviewed Intel HEX file and matching build details from F9 as a portable `.fwpack`.
+- Share firmware validation and serial encoding between the desktop TUI and a standalone Android application.
+- Add an offline Android workflow for jtag2updi identification, page programming and readback verification, plus serial monitoring and private capture. Physical hardware validation is pending.
+
 ## 1.6.1 — 2026-12-30
 
 - Keep F6 available in dialogs and stop a stalled programmer check after confirmation.

@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+    id 'org.jetbrains.kotlin.android' version '2.1.20'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.20'
+    id 'com.chaquo.python' version '16.1.0'
+}
+
+def workbenchVersion = (file("../pyproject.toml").text =~ /(?m)^version = "(\d+\.\d+\.\d+)"/)[0][1]
+def (major, minor, patch) = workbenchVersion.tokenize('.').collect { it.toInteger() }
+
+android {
+    namespace 'io.github.franciscoiglesis.fwbench'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.franciscoiglesis.fwbench'
+        minSdk 24
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        targetSdk 35
+        versionCode major * 1000000 + minor * 1000 + patch
+        versionName workbenchVersion
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    buildFeatures { compose true; buildConfig true }
+    buildTypes {
+        debug { applicationIdSuffix ".debug" }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        pyc { src = false }
+    }
+    sourceSets {
+        main {
+            srcDir "../src"
+            include "fwbench_core/**/*.py"
+        }
+    }
+}
+
+dependencies {
+    implementation platform("androidx.compose:compose-bom:2025.04.01")
+    implementation "androidx.activity:activity-compose:1.10.1"
+    implementation "androidx.compose.material3:material3"
+    implementation "androidx.compose.material:material-icons-core"
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:2.8.7"
+    implementation "com.github.mik3y:usb-serial-for-android:3.9.0"
+    androidTestImplementation platform("androidx.compose:compose-bom:2025.04.01")
+    androidTestImplementation "androidx.compose.ui:ui-test-junit4"
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    testImplementation "junit:junit:4.13.2"
+}

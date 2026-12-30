@@ -4,7 +4,7 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
-For **1.6.1** with a live bulk upload countdown, [start from source](#start-from-source).
+For **1.7.0**, [start from source](#start-from-source). Use **F9 → Export for mobile** to transfer a HEX image and its recorded build settings. The [Android app](docs/android.md) includes offline USB programming, readback verification and serial monitoring. Physical hardware validation is pending.
 
 ## Install Firmware Workbench 1.3.0
 
@@ -72,7 +72,7 @@ Check the header before using hardware. The project, environment, MCU, clock, pr
 | F5, F6 | Run the selected command or stop the active job |
 | F7 | Expand or restore the console |
 | F8 | Identify hardware and review memory operations |
-| F9 | Browse build files, hashes and memory usage |
+| F9 | Browse build files, hashes and memory usage or export a HEX package |
 | F10 | Review local activity |
 | Ctrl+B | Inspect and edit build parameters for the active PlatformIO environment |
 | Ctrl+P | Review the full command, paths and effective parameters |
