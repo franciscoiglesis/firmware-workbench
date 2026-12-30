@@ -1,6 +1,7 @@
 """Small read-only project console with no external command execution."""
 
 import os
+import re
 import shlex
 import stat
 from contextlib import ExitStack
@@ -16,6 +17,47 @@ from .ports import listing
 
 LIMIT = 16384
 HELP = "help · pwd · ls [folder] · cat <file> · ports · status · clear\nUse quotes for spaces. Paths are relative to the project."
+
+
+class UploadProgress:
+    """Keep partial lines visible and replace percentage redraws until a newline."""
+
+    percentage = re.compile(r"(?<![\d.])(?:100|\d{1,2})(?:\.\d+)?[ ]?%")
+    progress = re.compile(
+        r"^[ \t]*(?:\d|[|#\[]|writing|reading|verifying|erasing|uploading|flashing|programming|progress)",
+        re.I,
+    )
+
+    def __init__(self):
+        self.line = ""
+        self.percent = ""
+        self.carriage = False
+        self.redraw = False
+
+    def feed(self, text: str) -> str:
+        complete = []
+        for part in re.split(r"([\r\n])", text):
+            if not part:
+                continue
+            if part == "\n":
+                complete.append(self.line + "\n")
+                self.line = ""
+                self.carriage = self.redraw = False
+            elif part == "\r":
+                self.carriage = True
+            else:
+                if self.carriage:
+                    if self.line and not self.redraw:
+                        complete.append(self.line + "\n")
+                    self.line = ""
+                    self.carriage = self.redraw = False
+                self.line += part
+                if self.line.startswith("Attempt "):
+                    self.percent = ""
+                if self.progress.match(self.line) and (match := self.percentage.search(self.line)):
+                    self.percent = match.group()
+                    self.redraw = True
+        return "".join(complete)
 
 
 class Prompt(Input):

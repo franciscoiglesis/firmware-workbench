@@ -94,7 +94,6 @@ class Options(VerticalScroll):
 
     def compose(self) -> ComposeResult:
         yield Static(id="heading", classes="heading")
-        yield Static(id="description", classes="muted", markup=False)
         yield Button("Build parameters  Ctrl+B", id="parameters", compact=True)
         yield Static("Trusted Python script", classes="section settings-only legacy")
         yield Input(
@@ -144,27 +143,21 @@ class Options(VerticalScroll):
             yield Label("Help topic")
             topics = [("General", "")] + [(cmd, cmd) for cmd in COMMANDS if cmd != "help"]
             yield Select(topics, allow_blank=False, value="", id="topic", compact=True)
-        yield Button("Recover USB", id="recover", compact=True)
         yield Static(id="context", classes="muted", markup=False)
 
     def show_fields(self, command: str, editing: bool):
         settings = self.read()
         native = settings.driver == "pio"
-        spec = settings.catalog[command]
+        spec = self.app.catalog[command]
         self.query_one("#port-label", Label).update("Upload port" if native else "Port")
         self.query_one("#port", Input).placeholder = (
             "Project / auto" if native else "Programmer port"
         )
         keys = spec.options
-        self.query_one("#recover").display = (
-            editing or command in ("monitor", "upload", "build-upload", "ports")
-        ) and not self.app.job
         self.query_one("#parameters").display = native and (
             editing or command in ("build", "build-upload", "upload", "report")
         )
         self.query_one("#heading", Static).update("Settings" if editing else spec.title)
-        self.query_one("#description", Static).update(spec.description)
-        self.query_one("#description").display = not editing
         for row in self.query(".field"):
             if row.id == "flags":
                 row.display = editing or "dry_run" in keys

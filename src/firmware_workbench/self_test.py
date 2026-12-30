@@ -13,7 +13,8 @@ async def check() -> None:
         (project / "platformio.ini").write_text("[env:demo]\nplatform = native\n")
         app = Workbench(project / "test.json", project=project)
         async with app.run_test(size=(80, 24)) as pilot:
-            await pilot.press("down", "down", "down", "tab", "space")
+            steps = app.menu.get_option_index("build")
+            await pilot.press(*(["down"] * steps), "tab", "space")
             if app.command != "build" or not app.plan().simulate:
                 raise RuntimeError("Could not select a simulated build.")
             await pilot.press("f5")

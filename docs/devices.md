@@ -13,7 +13,7 @@ F8 is available with a selected PlatformIO environment. Tools must be on PATH. A
 
 ## Before an upload
 
-Review the target, protocol and port. A port explicitly selected in F3 takes priority, followed by [`PLATFORMIO_UPLOAD_PORT`](https://docs.platformio.org/en/latest/projectconf/sections/env/options/upload/upload_port.html) and project settings. The console passes the resolved port explicitly. Use a specific local port for serial identification. Wildcards and unresolved port variables block the upload.
+Review the target, protocol and port. **Ctrl+P** opens the full command. When confirming an upload, use **Details** for the reviewed command and full image paths and hashes. Esc returns to confirmation. A port explicitly selected in F3 takes priority, followed by [`PLATFORMIO_UPLOAD_PORT`](https://docs.platformio.org/en/latest/projectconf/sections/env/options/upload/upload_port.html) and project settings. The console passes the resolved port explicitly. Use a specific local port for serial identification. Wildcards and unresolved port variables block the upload.
 
 **Upload only** checks the active build directory, including workspace and build directory overrides. It records SHA-256 for each local HEX, BIN and ELF file there, including companion images such as `partitions.bin`. Linked images are rejected. It checks HEX records, ELF structure and known AVR limits. The console compares the configuration, command, target and image set again after confirmation and after any identity probe. Automatic cleaning is disabled to preserve the reviewed files.
 
@@ -29,10 +29,12 @@ Every attempt checks the reviewed target, configuration, input files and availab
 
 ## Recover USB
 
-Open **Recover USB** from the port, upload or monitor controls. Stop other software using the adapter first. **Rescan** updates the list. Each recovery action requires confirmation. Opening a port or resetting USB can reset the board and activate its outputs.
+Choose **Recover USB** below **List ports** in the main menu and press F5. From an expanded log, press F2 to return to the menu. Selection alone does not touch the adapter. No project is required. Turn off Dry run first. Recovery is blocked while another command is running, except for reconnecting the active native monitor.
 
-- **Reconnect serial** during native monitoring closes and reopens the same port at the same baud. The original capture stays open. Incoming data can be lost while disconnected. If reopening fails, inspect the log and start a new session with an unused capture filename. While idle, this action checks that the selected adapter can be opened and released.
-- **Reset USB device** is available while idle for supported dedicated USB serial adapters on Linux. The application checks the USB interfaces, driver, device nodes and current user's write access to the USB node. It checks identity again before issuing a [device reset](https://docs.kernel.org/driver-api/usb/usb.html) and rescans afterward. A successful reset request does not establish firmware communication.
+Close other software using the adapter first. **Rescan** updates the list. Each recovery action requires confirmation. Opening a port or resetting USB can reset the board and activate its outputs.
+
+- **Reconnect** during native monitoring closes and reopens the same port at the same baud. The original capture stays open. Incoming data can be lost while disconnected. If reopening fails, inspect the log and start a new session with an unused capture filename. While idle, this action checks that the selected adapter can be opened and released.
+- **Reset USB** is available while idle for supported dedicated USB serial adapters on Linux. The application checks the USB interfaces, driver, device nodes and current user's write access to the USB node. It checks identity again before issuing a [device reset](https://docs.kernel.org/driver-api/usb/usb.html) and rescans afterward. A successful reset request does not establish firmware communication.
 - Serial access alone may be insufficient for USB reset. The application does not request elevated privileges, modify access rules, reset host controllers or rescan PCI. If the device disappears, has unrelated interfaces, or the controller stops responding, reconnect the cable manually and rescan.
 
 ### Manual recovery check

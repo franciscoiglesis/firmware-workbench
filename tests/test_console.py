@@ -265,8 +265,9 @@ def test_live_reconnect_preserves_binary_capture(tmp_path):
                 await until(lambda: "Monitoring" in "\n".join(app.console_log.lines))
                 os.write(master, b"one\xff")
                 await until(lambda: capture.read_bytes() == b"one\xff")
-                assert app.query("#recover-live")
-                await pilot.click("#recover-live")
+                assert not app.query("#recover-live")
+                await pilot.press("f2", "home", "down", "down", "f5")
+                assert app.command == "recover"
                 assert app.screen.query_one("#usb-reset").disabled
                 await pilot.click("#reconnect")
                 assert not app.screen.query("#remember")
@@ -298,14 +299,17 @@ def test_recovery_unrecognized_port_and_dry_run(tmp_path):
             app.menu.highlighted = list(app.catalog).index("upload")
             app.query_one("#port").value = "/dev/does-not-exist"
             await pilot.pause()
-            assert app.query("#recover")
-            await pilot.click("#recover")
+            assert not app.query("#recover")
+            await pilot.press("home", "down", "down", "f5")
+            assert app.command == "recover"
             assert app.screen.query_one("#usb-reset").disabled
             assert app.screen.query_one("#reconnect").disabled
             await pilot.press("escape")
             app.query_one("#dry_run").value = True
             await pilot.pause()
-            assert app.query_one("#recover").disabled
+            assert app.query_one("#execute").disabled
+            await pilot.press("f5")
+            assert not app.screen.query("#usb-reset")
 
     asyncio.run(scenario())
 

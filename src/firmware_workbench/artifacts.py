@@ -8,7 +8,7 @@ from pathlib import Path
 
 from rich.text import Text
 from textual import on
-from textual.containers import Vertical
+from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import OptionList, Static
 
@@ -135,17 +135,16 @@ class Artifacts(ModalScreen):
             rows.append(Text(f"{path.name}    {size:,} B"))
         missing = len(visible) != len(self.files)
         self.files = visible
-        with Vertical(classes="dialog wide"):
+        with Vertical(classes="dialog wide", id="file-panel"):
             yield Static("Build files · Esc to close", classes="heading")
-            yield Static(usage(self.files, self.target, self.reports), markup=False)
+            if self.files:
+                yield Static(usage(self.files, self.target, self.reports), markup=False)
             if missing:
                 yield Static("Build files changed. Reopen F9 to refresh.", classes="warning")
-            yield OptionList(*rows, id="files")
-            yield Static(
-                "No artifacts found. Build the selected environment first.",
-                id="file-detail",
-                markup=False,
-            )
+            if rows:
+                yield OptionList(*rows, id="files")
+            with VerticalScroll(id="file-content"):
+                yield Static("Build this environment to see files.", id="file-detail", markup=False)
 
     @on(OptionList.OptionHighlighted, "#files")
     def highlight_file(self, event):
@@ -162,6 +161,7 @@ class Artifacts(ModalScreen):
         except OSError as error:
             detail = str(error)
         self.query_one("#file-detail", Static).update(detail)
+        self.query_one("#file-content").scroll_home(animate=False)
 
 
 def validate_hex(data: bytes, capacity: int = 0) -> int:

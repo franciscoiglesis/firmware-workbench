@@ -17,20 +17,65 @@ from .adapters.script import Project
 from .artifacts import Artifacts, build_identity, build_report, usage
 from .commands import Settings
 from .confirmations import ROUTINE, Confirmations
-from .console import Prompt, command, display
+from .console import Prompt, UploadProgress, command, display
 from .device_ui import DevicePanel
 from .devices import Device
-from .dialogs import Confirm, ConnectionPicker, Guide, ProfileName, Transmit
+from .dialogs import Confirm, ConnectionPicker, Guide, Preview, ProfileName, Transmit
 from .form import Options, Target
 from .history import History, history, record, reports
 from .native import NativeProject
-from .operations import Invocation
+from .operations import Command, Invocation
 from .parameter_ui import ParameterPanel
 from .ports import listing
 from .preflight import Upload, program
 from .profiles import Profiles, connection, default_path, local_project, project_key
 from .recovery import Recovery
 from .runner import Job
+
+
+def menu_commands(settings: Settings):
+    for key, spec in settings.catalog.items():
+        yield key, spec
+        if key == "ports":
+            yield (
+                "recover",
+                Command("Recover USB", "Reconnect a serial adapter or reset it on Linux."),
+            )
+
+
+class OutputLog(Log):
+    def on_resize(self):
+        if self.app.ready and self.app.following():
+            self.app.call_after_refresh(self.app.scroll_to_latest)
+
+
+class WorkspaceFooter(Footer):
+    """Keep complete, relevant shortcuts. The sidebar and action buttons show F3–F6."""
+
+    def compose(self):
+        app = self.app
+        keys = {"ctrl+q", "f1", "f2"}
+        if app.editing:
+            keys.update(("f3", "f4"))
+        elif app.expanded:
+            keys.add("f7")
+            if app.job:
+                keys.add("f6")
+        else:
+            if app.has_output:
+                keys.add("f7")
+            if app.driver == "pio":
+                keys.add("f9")
+                if not app.job:
+                    keys.add("f8")
+            keys.add("f10")
+        remaining = app.size.width
+        for item in super().compose():
+            if item.key in keys:
+                width = len(item.key_display) + len(item.description) + 2
+                if remaining >= width:
+                    yield item
+                    remaining -= width
 
 
 class CommandMenu(OptionList):
@@ -57,6 +102,7 @@ class Workbench(App):
         ("f10", "history", "History"),
         Binding("ctrl+l", "clear_log", "Clear", show=False, priority=True),
         Binding("ctrl+k", "prompt", "Console", show=False, priority=True),
+        Binding("ctrl+p", "preview", "Preview", show=False),
         Binding("ctrl+b", "parameters", "Parameters", show=False, priority=True),
         Binding("ctrl+t", "transmit", "Send", show=False),
         Binding("escape", "commands", show=False),
@@ -108,14 +154,19 @@ class Workbench(App):
         self.drafts = {}
         self.connection_edits = {}
         self.last = self.initial
-        self.catalog = self.initial.catalog
+        self.driver = self.initial.driver
+        self.catalog = dict(menu_commands(self.initial))
         self.command = "status"
         self.editing = False
         self.expanded = False
         self.job: Job | None = None
         self.has_output = False
-        self.scroll_pending = False
         self.monitor_output = False
+        self.board_info = None
+        self.build_alert = ""
+        self.output_target = None
+        self.output_command = ""
+        self.progress = None
         self.ready = False
 
     def compose(self) -> ComposeResult:
@@ -123,6 +174,7 @@ class Workbench(App):
             yield Static("━●━  Firmware Workbench", id="logo")
             yield Static(id="board", markup=False)
             yield Static(id="profile", markup=False)
+            yield Static(id="unsaved")
         with Horizontal(id="workspace"):
             with Vertical(id="sidebar"):
                 yield Static("COMMANDS", classes="section")
@@ -155,22 +207,17 @@ class Workbench(App):
                             yield Button(
                                 "Reset confirmations", id="reset-confirmations", compact=True
                             )
-                            yield Static(str(self.path), markup=False, classes="muted")
-                        yield Static("BUILD DIAGNOSTICS", id="info-title", classes="section")
+                        yield Static(id="project", markup=False, classes="heading")
+                        yield Static("Build diagnostics", id="info-title", classes="section")
                         yield Static(id="diagnostics", markup=False)
                         yield Static(id="inherit", classes="muted", markup=False)
-                        yield Static("PROJECT", classes="section")
-                        yield Static(id="project", markup=False)
-                        yield Static("LOCAL ARTIFACTS", classes="section")
+                        yield Static("Build files", id="files-title", classes="section")
                         yield Static(id="artifacts", markup=False)
-                        yield Static(
-                            "Run Status to check tools and hashes. Local files may differ from current sources.",
-                            classes="muted",
-                            id="note",
-                        )
+                        yield Static(classes="muted", id="note", markup=False)
                     with Vertical(id="console-pane"):
                         with Horizontal(id="log-header"):
                             yield Static(id="job-title", markup=False)
+                            yield Static(id="percent", markup=False)
                             yield Static(id="exit", markup=False)
                             yield Button(
                                 "⤢ F7", id="expand", compact=True, tooltip="Toggle full console"
@@ -188,12 +235,14 @@ class Workbench(App):
                                 compact=True,
                                 tooltip="Send to active port · Ctrl+T",
                             )
-                            yield Button("Recover USB", id="recover-live", compact=True)
-                        yield Log(id="log", max_lines=5000)
+                        yield OutputLog(id="log", max_lines=5000)
+                        yield Static(id="pending", markup=False)
                     yield Prompt()
-        yield Static(id="preview", markup=False)
+        with Horizontal(id="summary"):
+            yield Static(id="preview", markup=False)
+            yield Button("Preview  Ctrl+P", compact=True, id="show-preview")
         yield Static(id="status", markup=False)
-        yield Footer(compact=True, show_command_palette=False)
+        yield WorkspaceFooter(compact=True, show_command_palette=False)
 
     def menu_options(self):
         for key, spec in self.catalog.items():
@@ -205,15 +254,13 @@ class Workbench(App):
         settings = self.form.read()
         self.form.sync_rates(settings.driver == "pio")
         self.set_class(settings.driver == "pio", "native")
-        self.catalog = settings.catalog
+        self.driver = settings.driver
+        self.catalog = dict(menu_commands(settings))
         self.command = "status"
         self.menu.set_options(self.menu_options())
         self.menu.highlighted = 0
-        topics = [("General", "")] + [(cmd, cmd) for cmd in self.catalog if cmd != "help"]
+        topics = [("General", "")] + [(cmd, cmd) for cmd in settings.catalog if cmd != "help"]
         self.query_one("#topic", Select).set_options(topics)
-        self.query_one("#info-title", Static).update(
-            "SELECTED ENVIRONMENT" if settings.driver == "pio" else "BUILD DIAGNOSTICS"
-        )
 
     def profile_options(self):
         return [(Text(name), name) for name in self.profiles.items]
@@ -286,21 +333,22 @@ class Workbench(App):
         self.set_class(event.size.height < 30, "short")
         self.set_class(event.size.height < 42, "dense")
         self.set_class(event.size.width < 72, "small")
+        if self.ready:
+            self.query_one(Footer).refresh(recompose=True)
 
     def show_view(self):
+        self.set_class(bool(self.job), "running")
         self.set_class(self.editing, "editing")
         self.set_class(self.expanded, "expanded")
         self.query_one("#overview").display = self.editing or not self.has_output
         self.query_one("#console-pane").display = self.has_output and not self.editing
         self.query_one(Prompt).display = not self.editing and not self.job
         self.query_one("#monitor-tools").display = self.monitor_output
-        self.query_one("#recover-live").display = bool(
-            self.job and self.job.plan.native_command == "monitor"
-        )
-        self.query_one("#send").disabled = not self.job or self.job.plan.native_command != "monitor"
-        self.query_one("#live-follow").disabled = not self.job
-        self.form.show_fields(self.command, self.editing)
+        self.query_one("#send").display = self.live_monitor
+        self.query_one("#live-follow").display = bool(self.job)
+        self.form.show_fields(self.job.plan.command if self.job else self.command, self.editing)
         self.refresh_inputs()
+        self.refresh_bindings()
 
     @on(OptionList.OptionHighlighted, "#commands")
     def highlight(self, event: OptionList.OptionHighlighted):
@@ -319,15 +367,18 @@ class Workbench(App):
             return
         self.query_one(Prompt).remember(line)
         if line == "clear":
-            self.console_log.clear()
+            self.action_clear_log()
             return
+        settings = self.form.read()
         try:
-            output = command(line, self.form.read())
+            output = command(line, settings)
         except (ValueError, OSError, RuntimeError, TypeError) as error:
             output = f"Error · {error}"
+        if self.output_target != self.key(settings):
+            self.console_log.clear()
         self.monitor_output = False
         self.has_output = True
-        self.query_one("#job-title", Static).update("Project console")
+        self.label_output("Project console", settings)
         self.query_one("#exit", Static).update("")
         self.show_view()
         self.console_log.write(
@@ -355,11 +406,11 @@ class Workbench(App):
                 ):
                     self.connection_edits.pop(key)
             self.last = self.form.read()
-            if self.last.catalog is not self.catalog:
+            if self.last.driver != self.driver:
                 self.update_catalog()
                 self.show_view()
             else:
-                self.refresh_inputs()
+                self.refresh_inputs(field=event.control.id)
 
     @staticmethod
     def key(settings):
@@ -397,6 +448,7 @@ class Workbench(App):
 
     def status(self, message: str, error: bool = False):
         line = self.query_one("#status", Static)
+        line.display = bool(message)
         line.set_class(error, "error")
         line.update(message)
 
@@ -412,89 +464,83 @@ class Workbench(App):
         )
 
     def show_project(self, settings: Settings):
-        native = settings.driver == "pio"
-        hint = ""
-        if native:
-            self.query_one("#diagnostics", Static).update(
-                settings.environment or "No environment selected"
-            )
-            self.query_one("#inherit", Static).update("")
-            self.query_one("#project", Static).update(settings.project)
-            self.query_one("#artifacts", Static).update("")
-            self.query_one("#note", Static).update(
-                "Targets depend on the selected platform. Only open trusted projects."
-            )
+        self.board_info = None
+        self.build_alert = ""
+        self.query_one("#context", Static).update("")
+        self.query_one("#context").add_class("empty")
+        self.query_one("#project").display = not settings.target and not self.editing
+        self.query_one("#project", Static).update(
+            "No project selected" if not settings.target else ""
+        )
+        for field in ("info-title", "diagnostics", "inherit", "files-title", "artifacts", "note"):
+            self.query_one("#" + field).display = False
+        if not settings.target:
+            return
+
+        def show(field, value):
+            widget = self.query_one("#" + field, Static)
+            widget.update(value)
+            widget.display = bool(value)
+
+        if settings.driver == "pio":
             project = NativeProject.read(settings.project)
             project.check(settings.environment)
-            location = project.root
-            target = project.target(settings.environment)
-            details = target.summary(settings.port) or project.environments[settings.environment]
-            self.query_one("#board", Static).update(
-                " · ".join(
-                    filter(
-                        None,
-                        (
-                            location.name,
-                            settings.environment,
-                            target.mcu or target.board,
-                            target.frequency,
-                            target.protocol,
-                            settings.port or target.port,
-                        ),
-                    )
-                )
-            )
-            reason = target.blocked(self.command)
-            if reason and not self.editing:
-                self.query_one("#execute", Button).disabled = True
+            target = self.board_info = project.target(settings.environment)
+            if self.editing:
+                return
+            if not self.has_output:
+                files = project.files(settings.environment)
+                show("files-title", "Build files")
+                show("artifacts", project.artifacts(settings.environment))
+                if any(f.suffix.lower() == ".elf" for f in files):
+                    memory = usage(files, target, self.reports)
+                    show("note", memory.replace("   RAM ", "\nRAM "))
+            if reason := target.blocked(self.command):
                 raise ValueError(reason)
-            self.query_one("#inherit", Static).update(details + "\n" + project.executable())
-            self.query_one("#artifacts", Static).update(project.artifacts(settings.environment))
-            self.query_one("#note", Static).update(
-                usage(project.files(settings.environment), target, self.reports) + " · F9 Files"
-            )
-            hint = f"{location.name} / {settings.environment}\n{details}"
         else:
             project = Project.read(settings.script)
-            location = project.directory
-            self.query_one("#diagnostics", Static).update(project.diagnostics(settings))
-            self.query_one("#inherit", Static).update(
-                project.error
-                or "The script resolves inherited options. Profile overrides apply to builds only."
-            )
-            self.query_one("#artifacts", Static).update(project.artifacts())
-            self.query_one("#note", Static).update(
-                "Run Status to check tools and hashes. Local files may differ from current sources."
-            )
-            if "log_level" in self.catalog[self.command].options and self.has_output:
-                hint = project.diagnostics(settings)
-            elif self.command == "fuses":
-                hint = project.fuses
-        if location.is_relative_to(Path.home()):
-            location = Path("~") / location.relative_to(Path.home())
-        self.query_one("#project", Static).update(str(location))
-        if self.command == "monitor":
-            hint = f"Capture folder for relative paths · {Path.cwd()}"
-        self.query_one("#context", Static).update(hint)
-        self.query_one("#context").set_class(not hint or self.editing, "empty")
+            if not self.editing and not self.has_output:
+                show("info-title", "Build diagnostics")
+                show("diagnostics", project.diagnostics(settings))
+                show("inherit", project.error)
+                if project.environment:
+                    show("files-title", "Build files")
+                    show("artifacts", project.artifacts())
+            if self.command == "fuses" and not self.editing and project.fuses:
+                show("context", project.fuses)
+                self.query_one("#context").remove_class("empty")
 
     def refresh_header(self, settings: Settings):
         name = self.profiles.current_name or "Session"
-        marker = " *" if self.dirty() else ""
-        self.query_one("#profile", Static).update(f"◇ {name}{marker}")
+        profile = self.query_one("#profile", Static)
+        profile.update(f"◇ {name}")
+        profile.tooltip = Text(name)
+        self.query_one("#unsaved", Static).update(" *" if self.dirty() else "")
         self.set_class(bool(settings.target), "has-target")
         native = settings.driver == "pio"
         title = f"PIO · {settings.environment or 'Select target'}" if native else "External script"
         if settings.target:
             try:
                 path = settings.target_path()
-                if native:
+                if native and (target := self.board_info):
+                    parts = (
+                        path.name or str(path),
+                        settings.environment,
+                        target.mcu or target.board,
+                        target.frequency,
+                        target.protocol,
+                        settings.port or target.port,
+                    )
+                    title = " · ".join(filter(None, parts))
+                elif native:
                     title = f"{path.name or path} · {title}"
                 else:
                     title = f"{path.parent.name or path.parent} · {path.name}"
             except (OSError, RuntimeError, ValueError):
                 title = settings.target
-        self.query_one("#board", Static).update(title)
+        board = self.query_one("#board", Static)
+        board.update(title)
+        board.tooltip = Text(title)
 
     def build_warning(self, plan, settings):
         if not plan.cwd or plan.command not in ("build", "build-upload", "upload", "report"):
@@ -512,72 +558,102 @@ class Workbench(App):
                 return "Existing image parameters unknown. Rebuild to apply the current settings."
         return ""
 
-    def refresh_inputs(self):
+    def refresh_inputs(self, *, field=None):
         settings = self.form.read()
-        self.query_one("#recover").disabled = settings.dry_run or self.job is not None
-        self.query_one("#retry").disabled = settings.dry_run or self.job is not None
-        self.refresh_header(settings)
+        recover = self.command == "recover"
         spec = self.catalog[self.command]
+        dry = settings.dry_run and "dry_run" in spec.options
+        self.query_one("#retry").disabled = settings.dry_run or self.job is not None
         execute = self.query_one("#execute", Button)
-        execute.label = (
-            "Dry run   F5" if settings.dry_run and "dry_run" in spec.options else "Run   F5"
-        )
-        native = settings.driver == "pio"
-        execute.disabled = self.job is not None or not settings.target
-        if not settings.target:
-            self.query_one("#project", Static).update("No project selected")
-            for field in ("diagnostics", "inherit", "artifacts", "context", "note"):
-                self.query_one("#" + field, Static).update("")
-            prompt = "Press F3 to select a project folder or a trusted script."
-            self.query_one("#preview", Static).update(prompt)
-            self.query_one("#preview").remove_class("error")
-            if self.editing:
-                self.status(
-                    "Choose a folder with platformio.ini."
-                    if native
-                    else "Enter the path to a trusted script."
-                )
-            else:
-                self.status("F3 Settings  ·  F1 Help")
+        previously_valid = not execute.disabled
+        execute.label = "Open   F5" if recover else "Dry run   F5" if dry else "Run   F5"
+        execute.disabled = True
+        preview = self.query_one("#preview", Static)
+        self.query_one("#summary").remove_class("invalid")
+        details = self.query_one("#show-preview")
+        details.display = False
+        self.status("")
+        if self.job:
+            execute.disabled = not (recover and self.live_monitor)
+            self.refresh_header(settings)
             return
+
+        # Reuse only a successful build check. A port edit cannot repair a broken
+        # build configuration. Preview and execution always read the project again.
+        quick = (
+            self.board_info is not None
+            and (self.editing or previously_valid)
+            and field in ("port", "debug_port", "duration", "output")
+        )
         try:
-            self.show_project(settings)
+            if recover and not self.editing:
+                execute.disabled = settings.dry_run
+                preview.update("Turn off Dry run in F3." if settings.dry_run else spec.description)
+                return
+            if not quick:
+                self.show_project(settings)
+            if not settings.target:
+                preview.update("F3  Choose a project or script")
+                return
             if self.editing:
                 settings.validate()
                 if settings.driver == "script" and not Path(settings.script).expanduser().is_file():
                     raise ValueError("Check the script path.")
-                self.status(
-                    "Live edits · F4 saves a profile · Ctrl+B build parameters"
-                    if native
-                    else "Live edits · F4 saves a profile"
-                )
                 return
-            if self.job and self.job.plan.command == self.command:
-                plan = self.job.plan
+            if quick:
+                settings.validate(self.command)
+                if self.command == "monitor":
+                    tuple(settings.flags(spec.options))
+                if reason := self.board_info.blocked(self.command):
+                    raise ValueError(reason)
             else:
                 plan = self.plan()
-            self.query_one("#preview", Static).update("$ " + plan.preview)
-            self.query_one("#preview").remove_class("error")
-            if self.job:
-                self.status(f"Running {self.job.plan.command} · F6 stops the current process")
-            elif self.expanded:
-                self.status("Scroll with arrow keys · F7 returns to the workspace")
-            elif alert := self.build_warning(plan, settings):
-                self.status(alert, True)
-            elif plan.warning:
-                self.status(plan.warning, True)
-            else:
-                self.status(
-                    "↑ ↓ Commands  ·  Tab Edit  ·  Ctrl+B Parameters  ·  F8 Device  ·  F9 Files"
-                    if native
-                    else "↑ ↓ Commands  ·  Tab Edit  ·  F10 History"
+                self.build_alert = self.build_warning(plan, settings)
+            execute.disabled = False
+            details.display = True
+            summary = spec.description
+            if dry:
+                summary = (
+                    "Dry run · Show command only"
+                    if settings.driver == "pio"
+                    else "Dry run · Pass --dry-run to the script"
                 )
+            if self.command in ("build", "report", "build-upload") and settings.parameters:
+                count = len(settings.parameters)
+                summary += f" · {count} override" + ("s" if count != 1 else "")
+            preview.update(summary)
+            if self.build_alert:
+                self.status(self.build_alert, True)
         except (OSError, ValueError, RuntimeError) as error:
-            self.query_one("#preview", Static).update(str(error))
-            self.query_one("#preview").add_class("error")
-            self.status(
-                str(error) if self.editing else "Tab Edit  ·  F3 Settings  ·  F1 Help", self.editing
-            )
+            preview.update("")
+            self.query_one("#summary").add_class("invalid")
+            self.status(str(error), True)
+        finally:
+            self.refresh_header(settings)
+
+    def preview_text(self, plan, upload=None):
+        settings = self.form.read()
+        location = plan.cwd or (
+            plan.script if settings.driver == "script" else settings.target_path()
+        )
+        lines = [str(location), f"$ {plan.preview}"]
+        if plan.cwd:
+            lines.append(f"Executable · {plan.script}")
+        if plan.command == "monitor" and settings.output:
+            lines.append(f"Capture · {Path(settings.output).expanduser().absolute()}")
+        if plan.warning:
+            lines.append(plan.warning)
+        if upload:
+            lines.extend(f"{path}\nSHA-256 {digest}" for path, digest in upload.images.items())
+        return "\n\n".join(lines)
+
+    def action_preview(self):
+        if self.editing or self.expanded or self.job or self.command == "recover":
+            return
+        try:
+            self.push_screen(Preview(self.preview_text(self.plan())))
+        except (OSError, RuntimeError, ValueError) as error:
+            self.status(str(error), True)
 
     def action_parameters(self):
         if isinstance(self.screen, ModalScreen):
@@ -746,8 +822,6 @@ class Workbench(App):
 
     def on_button_pressed(self, event: Button.Pressed):
         match event.button.id:
-            case "recover" | "recover-live":
-                self.action_recover()
             case "clear":
                 self.action_clear_log()
             case "send":
@@ -760,6 +834,8 @@ class Workbench(App):
                     self.status(str(error), True)
             case "parameters":
                 self.action_parameters()
+            case "show-preview":
+                self.action_preview()
             case "execute":
                 self.action_execute()
             case "stop":
@@ -797,7 +873,12 @@ class Workbench(App):
         self.push_screen(dialog, accept)
 
     def action_execute(self):
-        if self.job or self.editing or self.expanded or self.query_one("#execute", Button).disabled:
+        if self.editing or self.expanded or self.query_one("#execute", Button).disabled:
+            return
+        if self.command == "recover":
+            self.action_recover()
+            return
+        if self.job:
             return
         try:
             plan = self.plan()
@@ -813,26 +894,45 @@ class Workbench(App):
             self.status(str(error), True)
             return
         if plan.warning:
-            target = str(plan.script)
-            if plan.cwd:
-                target = f"Project · {plan.cwd.name}\n{plan.cwd}"
-                if upload:
-                    target += "\n" + upload.summary
-                if upload and not upload.device.adapter.port:
-                    target += "\nUpload port · project setting or automatic detection"
-            detail = f"{plan.warning}\n\n{target}\n$ {plan.preview}"
-            if alert:
-                detail = f"{alert}\n\n{detail}"
+            settings = self.form.read()
+            if upload:
+                target = upload.summary
+            elif plan.cwd:
+                target = f"{plan.cwd} · {settings.environment}"
+            else:
+                target = str(plan.script)
+                if settings.port and "port" in self.catalog[plan.command].options:
+                    target += f" · {settings.port}"
+            detail = "\n".join(filter(None, (alert, plan.warning, target)))
             if plan.command == "fuses":
                 detail += "\n\n" + Project.read(str(plan.script)).fuses
             self.confirm_action(
                 self.form.read(),
                 plan.command,
-                Confirm(self.catalog[plan.command].title, detail, "Proceed"),
+                Confirm(
+                    self.catalog[plan.command].title,
+                    detail,
+                    "Proceed",
+                    details=self.preview_text(plan, upload),
+                ),
                 lambda: self.start(plan, upload),
             )
         else:
             self.start(plan)
+
+    def label_output(self, title, settings):
+        self.output_target = self.key(settings)
+        self.output_command = self.job.plan.command if self.job else ""
+        self.query_one("#percent", Static).update("")
+        if settings.target:
+            name = Path(settings.target).name
+            if name == "platformio.ini":
+                name = Path(settings.target).parent.name
+            origin = " / ".join(filter(None, (name, self.output_target[2])))
+            title = f"{title} · {origin}"
+        label = self.query_one("#job-title", Static)
+        label.update(title)
+        label.tooltip = Text(f"{title}\n{settings.target}")
 
     def start(self, plan: Invocation, upload=None):
         if self.job:
@@ -846,12 +946,14 @@ class Workbench(App):
             for field in self.form.query("Input, Select, Button, Checkbox"):
                 field.disabled = True
         self.has_output = True
+        if plan.command in ("upload", "build-upload") and not settings.dry_run:
+            self.progress = UploadProgress()
         self.query_one("#execute").disabled = True
         self.query_one("#stop").disabled = False
         title = self.catalog[plan.command].title
         if self.monitor_output:
             title = f"{settings.debug_port} · {settings.baud} 8N1"
-        self.query_one("#job-title", Static).update(title)
+        self.label_output(title, settings)
         self.query_one("#exit", Static).update("● Running")
         self.query_one("#exit").remove_class("error")
         self.console_log.clear()
@@ -864,13 +966,14 @@ class Workbench(App):
     async def run_job(self, job: Job, settings: Settings, upload=None):
         started = monotonic()
         code = None
+        label = self.query_one("#exit", Static)
 
         def elapsed():
-            if self.job is job:
+            if self.job is job and label.is_attached:
                 phase = "Waiting" if job.waiting else "Running"
                 if upload and upload.retry:
                     phase += f" #{job.attempts}"
-                self.query_one("#exit", Static).update(f"● {phase} · {monotonic() - started:.1f}s")
+                label.update(f"● {phase} · {monotonic() - started:.1f}s")
 
         timer = self.set_interval(0.25, elapsed)
         try:
@@ -894,6 +997,10 @@ class Workbench(App):
             self.write_output(f"\nCould not run command · {error}\n")
         finally:
             timer.stop()
+            if self.progress:
+                if self.progress.line:
+                    self.write_output("\n")
+                self.progress = None
             self.job = None
             if (self.monitor_output or upload) and self.is_running:
                 for field in self.form.query("Input, Select, Button, Checkbox"):
@@ -906,7 +1013,6 @@ class Workbench(App):
         state = "Stopped" if job.stopping else ("Failed" if code is None else f"Exit {code}")
         if upload and upload.retry:
             state += f" · {job.attempts} attempt" + ("s" if job.attempts != 1 else "")
-        label = self.query_one("#exit", Static)
         label.update(f"{state} · {monotonic() - started:.1f}s")
         label.set_class(code != 0 and not job.stopping, "error")
         if job.plan.command not in ("monitor", "help", "status", "ports"):
@@ -952,19 +1058,34 @@ class Workbench(App):
             and (not self.job or self.monitor_output)
         ):
             self.console_log.clear()
+            if not self.job:
+                self.has_output = self.monitor_output = self.expanded = False
+                self.output_target = None
+                self.output_command = ""
+                self.show_view()
+                if not self.query_one(Prompt).has_focus:
+                    self.menu.focus()
 
     def scroll_to_latest(self):
-        self.scroll_pending = False
         if not self.monitor_output or self.query_one("#live-follow", Checkbox).value:
-            self.console_log.scroll_end(animate=False, immediate=True, x_axis=False)
+            # The first burst can overflow before Textual shows the scrollbar.
+            self.console_log.scroll_end(animate=False, immediate=True, x_axis=False, force=True)
+
+    def following(self):
+        if self.monitor_output:
+            return self.query_one("#live-follow", Checkbox).value
+        return self.output_command in ("build", "upload", "build-upload")
 
     def write_output(self, text: str):
+        if self.progress:
+            text = self.progress.feed(text)
+            percent = self.progress.percent
+            self.query_one("#percent", Static).update(f" {percent} " if percent else "")
+            pending = self.query_one("#pending", Static)
+            pending.update(self.progress.line)
+            pending.display = bool(self.progress.line)
         log = self.console_log
-        follow = log.is_vertical_scroll_end
-        if self.monitor_output:
-            follow = self.query_one("#live-follow", Checkbox).value
-        elif self.job and self.job.plan.command in ("build", "upload", "build-upload"):
-            follow = True
+        follow = self.following() or (not self.monitor_output and log.is_vertical_scroll_end)
         log.write(text, scroll_end=False)
         # Log computes its virtual height before pruning the oldest rows.
         removed = log.virtual_size.height - log.line_count
@@ -972,9 +1093,17 @@ class Workbench(App):
             log.virtual_size = log.virtual_size.with_height(log.line_count)
             if not follow:
                 log.scroll_to(y=max(0, log.scroll_y - removed), animate=False, immediate=True)
-        if follow and not self.scroll_pending:
-            self.scroll_pending = True
-            self.call_after_refresh(self.scroll_to_latest)
+        if follow:
+            self.scroll_to_latest()
+
+    @property
+    def live_monitor(self):
+        return bool(
+            self.job
+            and self.job.plan.native_command == "monitor"
+            and not self.job.stopping
+            and not self.job.plan.simulate
+        )
 
     def action_recover(self):
         job = self.job
@@ -982,13 +1111,13 @@ class Workbench(App):
         if settings.dry_run or isinstance(self.screen, ModalScreen):
             return
         if job:
-            if job.plan.native_command != "monitor" or job.stopping:
+            if not self.live_monitor:
                 return
             args = dict(arg.split("=", 1) for arg in job.plan.args if "=" in arg)
             self.push_screen(Recovery(args["--debug-port"], args["--baud"], job))
         else:
-            port = settings.debug_port if self.command == "monitor" else settings.port
-            self.push_screen(Recovery(port or settings.debug_port, settings.baud))
+            ports = {settings.port, settings.debug_port} - {""}
+            self.push_screen(Recovery(ports.pop() if len(ports) == 1 else "", settings.baud))
 
     def action_transmit(self):
         job = self.job

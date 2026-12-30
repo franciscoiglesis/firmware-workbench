@@ -27,7 +27,7 @@ def test_device_menu_no_silent_access(board, tmp_path, monkeypatch):
             assert len(app.screen.query("#operation")) == 1
             assert "avrdude" in str(app.screen.query_one("#capability", Static).content).lower()
             assert app.screen.query_one("#device-run", Button).disabled
-            await pilot.press("escape", "down", "down", "down", "down", "down", "f5")
+            await pilot.press("escape", "down", "down", "down", "down", "down", "down", "f5")
             assert app.command == "upload"
             assert not app.job and not app.has_output
             assert "image" in str(app.query_one("#status", Static).content).lower()

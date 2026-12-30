@@ -42,14 +42,14 @@ class Recovery(ModalScreen):
             yield Select([], prompt="Choose a connected adapter", id="adapter", compact=True)
             yield Static(id="recovery-status", markup=False)
             yield Static(
-                "Opening a serial port can reset the board. Stop other tools using this adapter.",
+                "Close other tools first. The board may reset.",
                 classes="muted",
             )
             with Horizontal(classes="buttons"):
                 yield Button("Close", id="close-recovery")
                 yield Button("Rescan", id="rescan")
-                yield Button("Reconnect serial", id="reconnect", classes="primary", disabled=True)
-                yield Button("Reset USB device", id="usb-reset", classes="danger", disabled=True)
+                yield Button("Reconnect", id="reconnect", classes="primary", disabled=True)
+                yield Button("Reset USB", id="usb-reset", classes="danger", disabled=True)
 
     def on_mount(self):
         self.scan()
@@ -89,11 +89,9 @@ class Recovery(ModalScreen):
         self.query_one("#reconnect").disabled = value is Select.NULL or (
             not self.job and value not in self.records
         )
-        message = "Choose the adapter. If it is missing, reconnect the cable and rescan."
+        message = "Adapter missing? Reconnect the cable and rescan."
         if self.job:
-            message = (
-                "Reconnect keeps the capture open. Stop monitoring with F6 before a USB reset."
-            )
+            message = "Reconnect keeps the capture open. Stop with F6 for a USB reset."
         elif value in self.records:
             self.port = value
             try:

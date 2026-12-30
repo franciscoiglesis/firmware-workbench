@@ -70,7 +70,7 @@ def test_project_connections_and_environment_build_options(board, tmp_path):
             assert app.form.read() == replace(
                 board, environment="host", port="COM11", debug_port="COM8"
             )
-            await pilot.press("f3", "down", "down", "down", "down")
+            await pilot.press("f3", "down", "down", "down", "down", "down")
             assert app.command == "build-upload"
             assert app.query_one("#execute", Button).disabled
             await pilot.press("f5")
@@ -108,7 +108,7 @@ def test_artifact_browser_and_local_history(board, tmp_path):
             assert "escape.bin" not in text and "notes.txt" not in text
             await pilot.press("end")
             assert "other.bin" in str(app.screen.query_one("#file-detail").content)
-            await pilot.press("escape", "down", "down", "down", "f5")
+            await pilot.press("escape", "down", "down", "down", "down", "f5")
             await app.workers.wait_for_complete()
             await pilot.press("f10")
             text = "\n".join(line.text for line in app.screen._compositor.render_strips())
@@ -166,7 +166,7 @@ def test_prefer_platformio_partition_report_over_elf_estimate(board, tmp_path):
     async def scenario():
         app = Workbench(config)
         async with app.run_test(size=(135, 34)) as pilot:
-            await pilot.press("down", "down", "down", "f5")
+            await pilot.press("down", "down", "down", "down", "f5")
             await app.workers.wait_for_complete()
         reopened = Workbench(config)
         async with reopened.run_test(size=(135, 34)) as pilot:

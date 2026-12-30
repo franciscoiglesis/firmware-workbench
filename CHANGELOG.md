@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 — 2026-12-30
+
+- Use **Recover USB** in the main menu, including without a project or during native serial capture.
+- Read a one-line action summary and open the full command with Ctrl+P. Review firmware paths and SHA-256 hashes through Details before upload.
+- Keep the active log and Stop visible on narrow terminals. Restore follow mode after resizing or toggling F7. Keep upload percentages in view and collapse progress redraws.
+- Keep dialog actions in view, preserve the unsaved indicator on long profile names and show differences when choosing shared settings.
+- Label previous output with its origin, restore the overview after clearing and avoid rescanning firmware on each port edit.
+
 ## 1.2.0 — 2026-12-30
 
 - Open the read-only project console with Ctrl+K. List files, read text, inspect the project and discover serial adapters without starting a shell.

@@ -60,24 +60,15 @@ class Upload:
 
     @property
     def summary(self):
-        check = (
-            "Check device identity before upload."
-            if self.probe
-            else "Device check delegated to the project uploader."
-        )
-        lines = [self.device.label, check]
+        lines = [self.device.label]
+        if not self.device.adapter.port:
+            lines.append("Upload port · project / auto")
+        lines.append("Device check · " + ("before upload" if self.probe else "project uploader"))
         if self.retry:
-            lines.append(
-                "Retry indefinitely on connection errors, waiting 1 second between attempts. F6 stops retries."
-            )
-        if self.images:
-            lines.extend(f"{p} · SHA-256 {value}" for p, value in self.images.items())
-        else:
-            lines.append("PlatformIO will build before writing.")
+            lines.append("Connection retries · unlimited · 1 second apart · F6 stops")
         if self.device.target.custom or self.configuration.get("extra_scripts"):
-            lines.append(
-                "Custom uploader or hooks may use additional files and change the destination."
-            )
+            lines.append("Project hooks or tools may change files or destination.")
+        lines.extend(f"{p.name} · SHA-256 {value[:12]}…" for p, value in self.images.items())
         return "\n".join(lines)
 
     def recheck(self, capacity: int = 0):

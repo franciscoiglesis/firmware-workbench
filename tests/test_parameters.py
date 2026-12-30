@@ -337,7 +337,7 @@ def test_build_parameter_warning_follows_actual_artifact(lab, monkeypatch):
 
     async def scenario():
         async with app.run_test() as pilot:
-            await pilot.press("down", "down", "down", "f5")
+            await pilot.press("down", "down", "down", "down", "f5")
             await app.workers.wait_for_complete()
             assert "Exit 0" in str(app.query_one("#exit", Static).content)
             app.form.parameters = {"DEMO_LOG": "TRACE"}

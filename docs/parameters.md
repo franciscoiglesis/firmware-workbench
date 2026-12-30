@@ -6,7 +6,7 @@ Select a PlatformIO environment with **F3**, then open **Ctrl+B**. The Build, Bu
 
 | Action | Result |
 | --- | --- |
-| **Use** or **Ctrl+Enter** | Keep edits in this session. Review the effective parameters below the command before pressing F5. |
+| **Use** or **Ctrl+Enter** | Keep edits in this session. Use Ctrl+P to review effective parameters before pressing F5. |
 | **Save F4** | Name the current profile. Development, Production and Diagnostics are suggested names. Each saves your own values with the selected project and environment. |
 | **Reset** or **Reset all** | Restore the inherited values in the editor. Choose Use or Save to accept the reset. |
 | **Write INI** | Review a diff of the main `platformio.ini`. Apply writes it atomically and clears the session overrides. Existing saved profiles remain unchanged until you save them. |

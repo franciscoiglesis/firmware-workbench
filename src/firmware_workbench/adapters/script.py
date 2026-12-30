@@ -15,21 +15,21 @@ if TYPE_CHECKING:
     from ..commands import Settings
 
 COMMANDS = {
-    "status": Command("Status", "Inspect tools, build identity and hashes without device access."),
-    "ports": Command("List ports", "List serial adapters with PlatformIO.", ("dry_run",)),
+    "status": Command("Status", "Tools, build identity and hashes"),
+    "ports": Command("List ports", "Connected serial adapters", ("dry_run",)),
     "report": Command(
         "Artifact report", "Audit the existing HEX, ELF and map files.", ("dry_run",)
     ),
     "build": Command("Build", "Compile the project environment with PlatformIO.", BUILD + FLAGS),
     "build-upload": Command(
         "Build + upload",
-        "Upload only if the new build succeeds. Verification stays enabled.",
+        "Compile, write and verify firmware",
         PROGRAMMER + BUILD + FLAGS,
         "Build and write the new firmware to flash. " + RESET,
     ),
     "upload": Command(
         "Upload HEX",
-        "Use the existing HEX without rebuilding. Check its identity first.",
+        "Write the last HEX. Check its identity first.",
         PROGRAMMER + FLAGS,
         "Write the existing HEX, which may be out of date. " + RESET,
     ),
@@ -47,7 +47,7 @@ COMMANDS = {
     ),
     "monitor": Command(
         "UART monitor",
-        "Receive only · Linux 8N1. Use a dedicated adapter. 0 s runs until stopped.",
+        "Receive only · 8N1 · Opening the port may reset the board.",
         UART + ("dry_run",),
     ),
     "check": Command(

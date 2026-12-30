@@ -290,7 +290,7 @@ def test_session_capture_matches_display():
         app = Workbench(config)
         try:
             async with app.run_test(size=(120, 36)) as p:
-                app.menu.highlighted = 6
+                app.menu.highlighted = app.menu.get_option_index("monitor")
                 await p.pause()
                 assert app.command == "monitor"
                 await p.press("f5")
@@ -360,7 +360,7 @@ def test_config_same_folder_data_loss():
 
     async def scenario():
         async with app.run_test(size=(110, 30)) as p:
-            await p.press("down", "down", "down")
+            await p.press("down", "down", "down", "down")
             assert app.command == "build"
             app.query_one("#dry_run", Checkbox).value = True
             await p.pause()
@@ -554,7 +554,7 @@ def test_multi_role_history_collides():
 
     async def scenario():
         async with app.run_test() as p:
-            await p.press("down", "down", "down")
+            await p.press("down", "down", "down", "down")
             assert app.command == "build"
             app.query_one("#dry_run", Checkbox).value = True
             await p.pause()
@@ -671,7 +671,7 @@ def test_f5_inherited_upload(monkeypatch):
 
     async def scenario():
         async with app.run_test(size=(120, 36)) as p:
-            await p.press("down", "down", "down")
+            await p.press("down", "down", "down", "down")
             assert app.command == "build"
             await p.press("f5")
             await app.workers.wait_for_complete()

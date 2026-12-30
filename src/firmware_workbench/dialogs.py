@@ -15,8 +15,9 @@ from .profiles import check_name
 class Confirm(ModalScreen[bool]):
     BINDINGS = [("escape", "dismiss(False)", "Cancel")]
 
-    def __init__(self, title: str, detail: str, label: str):
+    def __init__(self, title: str, detail: str, label: str, *, details=""):
         super().__init__()
+        self.details = details
         self.heading = title
         self.detail = detail
         self.label = label
@@ -31,15 +32,38 @@ class Confirm(ModalScreen[bool]):
                 yield Checkbox("Do not ask again for this project", id="remember", compact=True)
             with Horizontal(classes="buttons"):
                 yield Button("Cancel", id="cancel")
+                if self.details:
+                    yield Button("Details", id="details")
                 yield Button(self.label, id="confirm", classes="danger")
 
     def on_mount(self):
         self.query_one("#cancel").focus()
 
     def on_button_pressed(self, event: Button.Pressed):
+        if event.button.id == "details":
+            self.app.push_screen(Preview(self.details))
+            return
         if self.can_remember:
             self.remember = self.query_one("#remember", Checkbox).value
         self.dismiss(event.button.id == "confirm")
+
+
+class Preview(ModalScreen):
+    BINDINGS = [("escape", "dismiss", "Close"), ("ctrl+p", "dismiss", "Close")]
+
+    def __init__(self, text: str):
+        super().__init__()
+        self.text = text
+
+    def compose(self):
+        with Vertical(classes="dialog wide"):
+            yield Static("Command preview", classes="heading")
+            with VerticalScroll(classes="body"):
+                yield Static(self.text, markup=False)
+            yield Button("Close   Esc", classes="primary")
+
+    def on_button_pressed(self):
+        self.dismiss()
 
 
 class ProfileName(ModalScreen[str]):
@@ -55,16 +79,16 @@ class ProfileName(ModalScreen[str]):
         with Vertical(classes="dialog"):
             yield Static("Save profile", classes="heading")
             yield Static(
-                "Keep the current name to update it or enter a new one to save a copy."
-                if self.current
-                else "Enter a name to save this session as a profile."
+                "Change the name to save a copy." if self.current else "Name this profile."
             )
             yield Input(self.current, id="name", max_length=32, compact=True)
             if self.presets:
                 with Horizontal(classes="buttons"):
                     for name in ("Development", "Production", "Diagnostics"):
                         yield Button(name, id="preset-" + name.lower(), classes="preset")
-            yield Static(str(self.path), id="save-path", markup=False, classes="muted")
+            path = Static(str(self.path), id="save-path", markup=False, classes="muted")
+            path.tooltip = Text(str(self.path))
+            yield path
             with Horizontal(classes="buttons"):
                 yield Button("Cancel", id="cancel")
                 yield Button("Save", id="accept", classes="primary")
@@ -99,16 +123,34 @@ class ConnectionPicker(ModalScreen[str]):
         self.choices = choices
 
     def compose(self):
+        labels = {
+            "port": "Upload",
+            "upload_speed": "Speed",
+            "debug_port": "UART",
+            "baud": "Baud",
+            "duration": "Seconds",
+            "output": "Capture",
+            "hex_view": "Hex",
+            "quiet": "Quiet",
+            "follow": "Follow",
+        }
+        different = [k for k in labels if len({v[k] for v in self.choices.values()}) > 1]
+
+        def describe(name, values):
+            text = Text()
+            text.append(name, style="bold")
+            for key in different:
+                value = values[key]
+                if isinstance(value, bool):
+                    value = "on" if value else "off"
+                text.append(f"  ·  {labels[key]} {value or ('auto' if key == 'port' else '–')}")
+            return text
+
         with Vertical(classes="dialog"):
-            yield Static("Choose project connection settings", classes="heading")
-            yield Static("Profiles disagree. F4 saves the selected settings across environments.")
+            yield Static("Choose shared connection settings", classes="heading")
+            yield Static("F4 saves your choice for all environments.")
             yield OptionList(
-                *(
-                    Text(
-                        f"{name} · {v['port'] or 'auto'} · UART {v['debug_port'] or '–'} {v['baud']}"
-                    )
-                    for name, v in self.choices.items()
-                ),
+                *(describe(name, v) for name, v in self.choices.items()),
                 id="connection-choices",
             )
             yield Button("Cancel", id="cancel")
@@ -133,7 +175,7 @@ class PortPicker(ModalScreen[str]):
             yield Static(f"Select {self.label}", classes="heading")
             yield OptionList(*(Text(port) for port in self.ports), id="ports")
             yield Static(
-                "Connected adapters with valid hardware ID and description. You can also enter a path manually.",
+                "You can also enter a port manually.",
                 classes="muted",
             )
             yield Button("Cancel", id="cancel")
@@ -145,45 +187,25 @@ class PortPicker(ModalScreen[str]):
         self.dismiss()
 
 
-GUIDE = """[b]Run a command[/b]
-Use ↑ / ↓ in Commands, then Tab to edit options. F5 runs the preview. Selecting a command never executes it. Dry run shows the underlying operations without building, writing or opening the adapter. Choose CLI help for the selected tool's reference.
+GUIDE = """[b]Workspace[/b]
+↑ ↓  Select command      Tab / Shift+Tab  Move focus
+Enter / Space  Select    Esc  Back or close
+F1  Help     F2  Menu     F3  Settings     F4  Save profile
+F5  Run or open           F6  Stop         F7  Expand log
+F8  Device tools          F9  Build files  F10  History
+Ctrl+P  Command preview   Ctrl+B  Build parameters
+Ctrl+K  Project console   Ctrl+Q  Quit
 
-[b]Keyboard[/b]
-F2  Focus commands     F3  Open or close settings
-F4  Save profile      F5  Run      F6  Stop
-F7  Expand the log   F8  Device tools
-F9  Build files      F10 Activity history
-Ctrl+B  Build parameters for the selected PlatformIO environment
-Tab / Shift+Tab  Move between controls
-Enter / Space  Activate a button or choice
-Esc  Close a dialog or return to commands
-Ctrl+K  Project console     Ctrl+L  Clear display
-Ctrl+Q  Quit
+[b]Serial monitor[/b]
+Ctrl+T  Send text or hex  Ctrl+L  Clear display
+Follow output keeps the latest data in view.
+Recover USB in the menu can reopen the active port.
 
-[b]Project at startup[/b]
-Check the project in the header. The console uses --project or --script first, then a valid platformio.ini in the current folder, then the last profile. A matching profile restores its settings. A different project opens a clean session.
-
-[b]Settings and profiles[/b]
-Settings apply immediately. An asterisk indicates unsaved changes. Press F4 to update a profile or save a copy under a new name. Load remembers the selected profile. Defaults resets options and keeps the project. Open only trusted projects. F4 shares programmer and UART settings across project environments. Build settings stay separate. F3 Reset confirmations restores routine prompts for the current project.
-
-[b]Project type[/b]
-F3 opens the project selector. For PlatformIO, enter a folder or browse for platformio.ini and choose an environment. Upload port may be left blank to use project settings or automatic detection. The size target can build artifacts. Platform support for nobuild and size varies.
-
-External script connects a compatible Python command-line tool. Its controls and diagnostics are supplied by the script.
-
-[b]Device tools and files[/b]
-F8 lists operations and explains any missing requirements. Reads may reset the device. For a write, check the device ID and proposed bytes before typing the MCU. A backup is saved before writing. F9 shows image hashes and memory usage. F10 lists the last 200 build and device operations.
-
-[b]Build and programming[/b]
-Ctrl+B shows detected defaults, overrides and generated fields. Use Ctrl+Enter for this session or F4 to save a named profile. Reset restores inherited values. Write INI requires confirmation. Rebuild after parameter changes. Upload only uses the previous image.
-
-Inherit leaves build settings to the selected script. Upload speed is the PC-to-programmer link. Upload HEX uses the previous build. Build + upload requires a successful build. A reset may activate board outputs. Review the project's service procedure first. PlatformIO Upload only can retry transient connection failures every second until F6. Build + upload runs once.
-
-[b]Monitor[/b]
-Ctrl+T sends a line, text or hex bytes during a PlatformIO monitor session. Hex display keeps the capture byte-exact. PlatformIO mode can reuse the upload port for a later capture. Match the baud of the flashed image. Leave the file blank for console only. Quiet requires a new file. Relative paths start in the launch directory. F6 interrupts capture. Clear keeps the capture running. Follow output toggles scrolling. Recover USB reopens the active serial port. Stop first for an individual Linux USB reset with existing permissions.
-
-[b]Console[/b]
-While idle, use Ctrl+K for help, pwd, ls, cat, ports, status or clear. File paths stay inside the project. No shell commands are available. Scroll both axes with the arrow keys. Build and upload follow new output. The console keeps the most recent 5,000 lines. Use the monitor's capture file for raw bytes.
+[b]Projects[/b]
+F4 shares programmer and UART settings across environments.
+F3 → Reset confirmations restores prompts. * marks edits.
+Upload only uses the last build. F6 stops retries.
+Type help in the console for read-only commands.
 """
 
 
@@ -192,7 +214,7 @@ class Guide(ModalScreen):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
-            yield Static("Firmware workbench help", classes="heading")
+            yield Static("Keyboard shortcuts", classes="heading")
             with VerticalScroll(classes="body"):
                 yield Static(GUIDE)
             yield Button("Close   Esc", classes="primary")

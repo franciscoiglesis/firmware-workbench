@@ -105,12 +105,12 @@ def test_select_project_and_environment(project, tmp_path):
             await pilot.press("f4", "p", "i", "o", "enter", "f3")
             await pilot.pause()
             assert Profiles.read(path).items["pio"].environment == "third"
-            assert app.menu.option_count == 10
+            assert app.menu.option_count == 11
             assert app.plan().argv[-2:] == ["-e", "third"]
             await pilot.press("f3")
             app.query_one("#driver", Select).value = "script"
             await pilot.press("f3")
-            assert app.menu.option_count == 12
+            assert app.menu.option_count == 13
         other = Workbench(path)
         async with other.run_test() as pilot:
             await pilot.pause()
@@ -208,7 +208,7 @@ def test_project_picker(project, tmp_path):
             await pilot.press("end", "enter")
             assert not isinstance(app.screen, ProjectPicker)
             assert app.query_one("#environment", Select).value == "debug"
-            await pilot.press("f3", "down", "down", "down", "down")
+            await pilot.press("f3", "down", "down", "down", "down", "down")
             await pilot.press("f5")
             assert "firmware project" in "\n".join(
                 line.text for line in app.screen._compositor.render_strips()
@@ -231,7 +231,7 @@ def test_two_way_monitor_hex_display_preserves_capture(project, tmp_path):
     async def scenario():
         app = Workbench(tmp_path / "profiles.json", project=project)
         async with app.run_test(size=(112, 35)) as pilot:
-            app.menu.highlighted = 6
+            app.menu.highlighted = app.menu.get_option_index("monitor")
             await pilot.pause()
             assert app.command == "monitor"
             assert len(app.query("#hex_view")) == 1

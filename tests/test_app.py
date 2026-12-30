@@ -23,7 +23,7 @@ def test_command_flow(tmp_path, monkeypatch):
     async def scenario():
         app = Workbench(tmp_path / "profiles.json", script)
         async with app.run_test(size=(80, 24)) as pilot:
-            await pilot.press("down", "down", "down", "down", "tab")
+            await pilot.press("down", "down", "down", "down", "down", "tab")
             assert app.command == "build-upload"
             assert app.focused.id == "port"
             await pilot.press("f5")
@@ -95,7 +95,7 @@ def test_settings_save_reload_and_defaults(tmp_path):
             assert isinstance(app.screen, Confirm)
             await pilot.click("#confirm")
             assert app.form.read().port == "COM4"
-            await pilot.press("f3", "down", "down", "down")
+            await pilot.press("f3", "down", "down", "down", "down")
             assert "--log-level=TRACE" in app.plan().preview
             assert "--debug-baud=9600" in app.plan().preview
             assert "--verbose" in app.plan().preview

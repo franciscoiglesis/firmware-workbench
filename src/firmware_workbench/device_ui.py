@@ -75,7 +75,8 @@ class DevicePanel(ModalScreen):
                 yield Button("Close", id="device-close")
                 yield Button("Review", id="device-run", classes="primary")
             with VerticalScroll(id="device-log"):
-                yield Static("Select an operation to begin.", id="device-result", markup=False)
+                yield Static(id="last-operation", classes="muted", markup=False)
+                yield Static(id="device-result", markup=False)
 
     def on_mount(self):
         self.configure()
@@ -86,9 +87,12 @@ class DevicePanel(ModalScreen):
         if operation not in OPERATIONS:
             return
         problem = self.device.adapter.reason(operation)
-        self.query_one("#capability", Static).update(
-            problem or f"{self.device.adapter.executable} · device access can reset the board."
-        )
+        note = f"{self.device.adapter.executable} · Device access can reset the board."
+        if self.device.settings.dry_run:
+            note = "Dry run · No hardware access"
+        elif self.device.simulated:
+            note = "AVRDUDE simulator · No hardware access"
+        self.query_one("#capability", Static).update(problem or note)
         run = self.query_one("#device-run", Button)
         run.disabled = bool(problem) or self.busy
         run.label = "Dry run" if self.device.settings.dry_run else "Review"
@@ -140,15 +144,17 @@ class DevicePanel(ModalScreen):
         if self.device.settings.dry_run:
             self.perform(request)
         else:
+            review = (
+                "Read the AVRDUDE simulator? Writes require separate approval."
+                if self.device.simulated
+                else "Read the device? It may reset. Writes require separate approval."
+            )
             self.app.confirm_action(
                 self.device.settings,
                 request.operation,
                 Confirm(
                     OPERATIONS[request.operation],
-                    self.device.label
-                    + "\n"
-                    + request.path
-                    + "\nRead the device now? It may reset. Any device write requires a separate review.",
+                    "\n".join(filter(None, (self.device.label, request.path, review))),
                     "Continue",
                 ),
                 lambda: self.perform(request),
@@ -157,6 +163,8 @@ class DevicePanel(ModalScreen):
     @work(exclusive=True)
     async def perform(self, request: Request):
         self.busy = True
+        operation = self.query_one("#last-operation", Static)
+        operation.update("")
         result = self.query_one("#device-result", Static)
         panel = self.query_one("#device-panel")
         panel.disabled = True
@@ -177,6 +185,7 @@ class DevicePanel(ModalScreen):
         except (OSError, ValueError, RuntimeError) as error:
             result.update(f"Operation failed · {error}")
         finally:
+            operation.update(f"Last result · {OPERATIONS[request.operation]}")
             self.busy = False
             panel.disabled = False
             self.query_one("#device-log").scroll_home(animate=False)

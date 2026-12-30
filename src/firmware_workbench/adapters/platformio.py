@@ -8,37 +8,35 @@ from ..operations import FLAGS, UART, Command, Invocation
 from ..targets import options
 
 COMMANDS = {
-    "status": Command(
-        "Packages", "List platform, framework and tools for the selected environment.", ("dry_run",)
-    ),
-    "ports": Command("List ports", "List serial adapters with PlatformIO.", ("dry_run",)),
-    "report": Command("Size report", "Run the size target. This may trigger a build.", FLAGS),
-    "build": Command("Build", "Compile the selected project environment.", FLAGS),
+    "status": Command("Packages", "Installed platform, framework and tools", ("dry_run",)),
+    "ports": Command("List ports", "Connected serial adapters", ("dry_run",)),
+    "report": Command("Size report", "Check memory use. May rebuild firmware.", FLAGS),
+    "build": Command("Build", "Compile firmware", FLAGS),
     "build-upload": Command(
         "Build + upload",
-        "Build and upload the selected environment.",
+        "Compile, then write firmware. The board may reset.",
         ("port",) + FLAGS,
-        "Write firmware to the selected target. A reset may start the device.",
+        "Build and write firmware? A reset may start the device.",
     ),
     "upload": Command(
         "Upload only",
-        "Upload existing artifacts using the nobuild target.",
+        "Write the last build. The board may reset.",
         ("port",) + FLAGS,
-        "Write the existing image. Check the environment and image first.",
+        "Write the existing image? A reset may start the device.",
     ),
     "monitor": Command(
         "Serial monitor",
-        "8N1 · Ctrl+T sends text or hex. Opening the port may reset the board.",
+        "8N1 · Opening the port may reset the board.",
         UART + ("hex_view", "dry_run"),
     ),
-    "check": Command("Static checks", "Run project static analysis with pio check.", FLAGS),
+    "check": Command("Static checks", "Analyze source code", FLAGS),
     "clean": Command(
         "Clean",
-        "Remove build artifacts for the environment.",
+        "Delete this environment's build files",
         FLAGS,
         "Clean the selected build directory?",
     ),
-    "help": Command("CLI help", "Display PlatformIO command help.", ("topic",)),
+    "help": Command("CLI help", "PlatformIO command reference", ("topic",)),
 }
 
 NATIVE_TOOLS = {

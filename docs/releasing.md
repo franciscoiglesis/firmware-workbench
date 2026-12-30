@@ -1,6 +1,6 @@
 # Release preparation
 
-Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.2.0` and `v1.2.0`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
+Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.3.0` and `v1.3.0`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
 
 Test current commands and data formats with profiles and backups created by the build under test. Keep checks for damaged data, incorrect targets and simulator backups used on physical devices.
 
@@ -9,7 +9,7 @@ Test current commands and data formats with profiles and backups created by the 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.2.0
+out=dist/v1.3.0
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -27,9 +27,9 @@ Use a separate environment on each target architecture. This example uses uv wit
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_workbench-1.2.0-py3-none-any.whl" \
+  --with "$out/firmware_workbench-1.3.0-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-workbench-1.2.0-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-workbench-1.3.0-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
@@ -68,9 +68,11 @@ Copy only verified executables for the current version from `dist/portable/` int
 (cd "$out" && sha256sum firmware* > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
 ```
 
-Launch with a new profile file from an empty folder or one with an invalid `platformio.ini`. Confirm that no target is selected and Run is disabled. Relaunch from a valid sample project and check that its folder and default environment are selected. A local script alone must never select a target. Select **Build**, enable **Dry run** and press F5. Expect the selected environment in the preview and a successful exit. Save with F4, quit with Ctrl+Q and reopen the same profile. Test serial capture with a pseudo-terminal. No board is needed.
+Launch with a new profile file from an empty folder or one with an invalid `platformio.ini`. Confirm that no target is selected and Run is disabled. Relaunch from a valid sample project and check that its folder and default environment are selected. A local script alone must never select a target. Select **Build**, enable **Dry run** and press Ctrl+P. Check the environment in the preview. Press Esc and F5 and expect a successful exit. Save with F4, quit with Ctrl+Q and reopen the same profile. Test serial capture with a pseudo-terminal. No board is needed.
 
 Save a profile with test ports for one project. Launch from another valid project and check the header, preview and empty port fields. Confirm that F4 asks before replacing the first profile. Cancel and quit. Launch again from the first project to verify that its settings return. Repeat from an empty directory to check the profile fallback. Verify that an explicit target overrides the working directory.
+
+Check the menu, log and dialogs in a full-color terminal and with `NO_COLOR=1`. During a virtual serial session, resize from 109×30 to 110×30 and back to 80×24. Verify that Follow output, Clear and Send are readable, F7 restores the latest text, and disabling Follow output holds the reading position. Confirm that Recover USB opens only from the left menu.
 
 Review the diff and commit the tested source. Use an annotated tag. For a stable release, update the version, classifier, examples and changelog before building. Repeat the checks and rebuild every asset from the stable source. Push the branch and the stable tag, then upload the verified packages and checksum manifest to a draft GitHub release. Compare the uploaded files with the manifest before publishing. Check the public downloads after publication.
 
@@ -88,7 +90,7 @@ Run the Linux suite on x86-64 with CPython 3.11 and 3.14. Use PlatformIO Core 6.
 
 Recreate each environment in a disposable project with the platform, board and `upload_protocol` above. Disconnect programmers and boards. The ESP32 example uses `framework = arduino` with empty `setup` and `loop` functions. The other examples use a `main` function with an infinite loop. Provide the C runtime `_exit` hook only for the bare-metal ARM example.
 
-In the ATtiny3217 test environment only, set `targets = upload`. Select **Build**, check that the preview requests `-t buildprog` and abort if it does not. Run the build from the console. A bare `pio run` in this fixture would request an upload. The scheduler regression tests intercept the dispatch, and the local build check allowed only the expected compile command. Compare RAM and Flash in F9 with the toolchain report and check the resulting event in F10.
+In the ATtiny3217 test environment only, set `targets = upload`. Select **Build**, press Ctrl+P and check that the preview requests `-t buildprog` and abort if it does not. Run the build from the console. A bare `pio run` in this fixture would request an upload. The scheduler regression tests intercept the dispatch, and the local build check allowed only the expected compile command. Compare RAM and Flash in F9 with the toolchain report and check the resulting event in F10.
 
 AVRDUDE 8.3 dryrun covered simulated AVR signatures, Flash verification, backup and restoration, EEPROM editing and fuse guards. Serial tests use Linux pseudo-terminals. ESP32, ST-Link and pymcuprog device interactions use controlled test doubles. These checks do not qualify physical hardware. Test the relevant adapter and exact board independently before a production rollout.
 
