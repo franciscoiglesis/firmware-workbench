@@ -4,6 +4,8 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
+For **1.4.0** with bulk uploads and the expanded project console, [start from source](#start-from-source).
+
 ## Install Firmware Workbench 1.3.0
 
 Download a package and [SHA256SUMS](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.3.0/SHA256SUMS) from the [1.3.0 release](https://github.com/franciscoiglesis/firmware-workbench/releases/tag/v1.3.0). On Linux, run `sha256sum --check --ignore-missing SHA256SUMS` in the download folder and check that your file reports `OK`. On Windows, compare the output of `Get-FileHash .\firmware-workbench-1.3.0-offline.zip` with the matching entry.
@@ -74,7 +76,7 @@ Check the header before using hardware. The project, environment, MCU, clock, pr
 | F10 | Review local activity |
 | Ctrl+B | Inspect and edit build parameters for the active PlatformIO environment |
 | Ctrl+P | Review the full command, paths and effective parameters |
-| Ctrl+K | Focus the read-only project console while idle |
+| Ctrl+K or `/` from the menu | Focus the read-only project console while idle |
 | Ctrl+L | Clear the monitor display or idle log |
 | Ctrl+T | Send a line, plain text or hex bytes during a serial session |
 | Ctrl+Q | Quit after handling active jobs and unsaved edits |
@@ -83,13 +85,24 @@ Selecting a command shows a short summary. Press **Ctrl+P** or click **Preview**
 
 Start with **Build** and **Dry run** to inspect the command without invoking the toolchain. Turn off Dry run to compile. When the environment defines [default targets](https://docs.platformio.org/en/latest/projectconf/sections/env/options/build/targets.html), **Build** explicitly requests `buildprog` to avoid an inherited upload. **Build + upload** uses the project's upload target. **Upload only** requires an existing image, combines `nobuild` and `upload` and disables automatic cleanup. See [upload checks](docs/devices.md#before-an-upload). The project must support the requested targets. **Size report** may build files. **Clean** deletes build outputs.
 
-Build, Build + upload and Upload only follow new output automatically. The log header shows the original job and updates elapsed time every quarter second. Common upload progress bars show their percentage in the header. Repeated updates replace the current line. Progress depends on what the uploader emits. **Retry indefinitely** is off by default and available only for PlatformIO **Upload only**. See [retry behavior](docs/devices.md#upload-retries).
+Build, Build + upload and Upload only follow new output automatically. The log header shows the original job and updates elapsed time every quarter second. Common upload progress bars show their percentage in the header. Repeated updates replace the current line. Progress depends on what the uploader emits.
+
+PlatformIO **Upload only** has two optional [repeat modes](docs/devices.md#upload-retries). **Retry indefinitely** stops at the first success. **Bulk upload** continues after success and can write the same board again. Set the pause in seconds beside the checkbox, then press F5. Move the programmer during the pause. Press F6 to stop.
 
 ## Project console
 
-Press **Ctrl+K** while idle and enter `help`. Use `pwd`, `status`, `ls`, `ls src`, `cat platformio.ini`, `ports` or `clear`. Quote names containing spaces. Up and Down recall the last 50 commands in memory. Esc returns to the command menu.
+Press **Ctrl+K** while idle or click the prompt below the log. If your terminal intercepts Ctrl+K, press **F2** then **/**. The prompt shows `Console` when ready. Enter `help` for the command list. Up and Down recall the last 50 commands in memory. Esc returns to the command menu.
 
-Commands run inside the application. The console has no shell, executable lookup, redirection, pipes or elevation commands. Paths are relative to the PlatformIO project or the selected script's directory. File access excludes parent traversal, links and special files. Reads are limited to 16 KiB and listings to 500 entries. Keep sensitive text off shared screens. Console input and output stay out of F10 history. Continue to use trusted projects for external builds and uploads.
+| Command | Result |
+| --- | --- |
+| `version`, `pwd`, `status`, `ports` | Workbench version, project folder, current settings or serial adapters |
+| `envs` | PlatformIO environments with the active one marked by `*` |
+| `ls`, `ls src`, `stat "build log.txt"` | Folder entries or file size in bytes |
+| `cat platformio.ini`, `head -n 5 src/main.cpp`, `tail log.txt` | File contents or the first or last lines. The default is ten lines. |
+| `grep -i board platformio.ini` | Lines containing literal text. Use `-i` to ignore case. |
+| `clear` | Clear the display |
+
+Commands run inside the application. The console has no shell, executable lookup, redirection, pipes or elevation commands. Paths are relative to the PlatformIO project or the selected script's directory. Quote names containing spaces. File access excludes parent traversal, links and special files. Reads and searches cover the first 16 KiB of a file, or the last 16 KiB for `tail`. Listings show up to 500 entries. Keep sensitive text off shared screens. Console input and output stay out of F10 history. Continue to use trusted projects for external builds and uploads.
 
 ## Build parameters
 

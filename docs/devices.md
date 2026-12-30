@@ -23,9 +23,18 @@ A signature usually identifies a part type. Many identical boards share the same
 
 ## Upload retries
 
-Select **Retry indefinitely** in PlatformIO **Upload only** to retry recognized connection problems such as a busy port or failed synchronization. The workbench waits one second between attempts, including after transient identification errors. The retry option is local to the session. F6 cancels the wait immediately. Interrupting active programming still asks for confirmation. Build + upload, dry runs, external scripts and direct memory operations never retry automatically.
+In PlatformIO **Upload only**, choose one repeat mode or leave both off for a single upload. F4 keeps the selection for this session. Both modes start off in a new session. Build + upload, dry runs, external scripts and direct memory operations run once.
 
-Every attempt checks the reviewed target, configuration, input files and available device identity. Changed inputs, identity mismatches, verification failures and unrecognized errors stop the operation. F10 shows one event with the attempt count. A custom uploader owns its device checks. Use a stable port and keep the intended device connected. The retry loop never resets the USB bus or invokes USB recovery.
+| Mode | After a recoverable failure | After success |
+| --- | --- | --- |
+| **Retry indefinitely** | Wait one second and retry | Stop |
+| **Bulk upload** | Wait the selected interval and retry | Wait the same interval and upload again |
+
+The bulk interval starts when each attempt ends. Enter a positive number of seconds beside **Bulk upload**. The default is `1`. Fractions such as `2.5` are allowed. Choose enough time to move the programmer between compatible boards. **A board left connected can be written again.** Bulk upload has its own confirmation preference.
+
+Press **F6** during a pause to stop immediately. Interrupting active programming asks for confirmation. F10 records one event with the attempt count. The bulk result counts successful uploads, even if several went to the same board.
+
+Both modes retry communication problems and ordinary PlatformIO upload failures, including failures with no diagnostic. Every attempt checks the reviewed target, configuration, firmware and available device identity. Changed inputs, incompatible devices, failed verification, access errors and known configuration errors stop the operation. An identity probe retries only recognized connection problems. Bulk mode accepts a different ESP MAC after checking the chip model. A custom uploader owns its device checks. Use a stable port. Neither mode triggers USB recovery.
 
 ## Recover USB
 

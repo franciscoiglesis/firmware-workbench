@@ -27,10 +27,11 @@ from .native import NativeProject
 from .operations import Command, Invocation
 from .parameter_ui import ParameterPanel
 from .ports import listing
-from .preflight import Upload, program
+from .preflight import Upload, bulk_seconds, program
 from .profiles import Profiles, connection, default_path, local_project, project_key
 from .recovery import Recovery
 from .runner import Job
+from .widgets import StateCheckbox
 
 
 def menu_commands(settings: Settings):
@@ -79,7 +80,10 @@ class WorkspaceFooter(Footer):
 
 
 class CommandMenu(OptionList):
-    BINDINGS = [Binding("tab", "edit", show=False)]
+    BINDINGS = [
+        Binding("tab", "edit", show=False),
+        Binding("slash", "app.prompt", show=False),
+    ]
 
     def action_edit(self):
         self.screen.focus_next("#editor Input, #editor Select, #editor Checkbox, #actions Button")
@@ -223,7 +227,7 @@ class Workbench(App):
                                 "⤢ F7", id="expand", compact=True, tooltip="Toggle full console"
                             )
                         with Horizontal(id="monitor-tools"):
-                            yield Checkbox(
+                            yield StateCheckbox(
                                 "Follow output", value=True, id="live-follow", compact=True
                             )
                             yield Button(
@@ -357,8 +361,12 @@ class Workbench(App):
             self.show_view()
 
     def action_prompt(self):
-        if not isinstance(self.screen, ModalScreen) and not self.job and not self.editing:
-            self.query_one(Prompt).focus()
+        if isinstance(self.screen, ModalScreen) or self.job:
+            return
+        if self.editing:
+            self.editing = False
+            self.show_view()
+        self.query_one(Prompt).focus()
 
     @on(Input.Submitted, "#prompt")
     def submit_command(self, event: Input.Submitted):
@@ -558,12 +566,24 @@ class Workbench(App):
                 return "Existing image parameters unknown. Rebuild to apply the current settings."
         return ""
 
+    def bulk_interval(self):
+        if (
+            self.command == "upload"
+            and self.driver == "pio"
+            and self.query_one("#bulk", Checkbox).value
+        ):
+            return bulk_seconds(self.query_one("#bulk-interval", Input).value)
+        return None
+
     def refresh_inputs(self, *, field=None):
         settings = self.form.read()
         recover = self.command == "recover"
         spec = self.catalog[self.command]
         dry = settings.dry_run and "dry_run" in spec.options
-        self.query_one("#retry").disabled = settings.dry_run or self.job is not None
+        locked = settings.dry_run or self.job is not None
+        bulk = self.query_one("#bulk", Checkbox)
+        self.query_one("#retry").disabled = bulk.disabled = locked
+        self.query_one("#bulk-interval").disabled = locked or not bulk.value
         execute = self.query_one("#execute", Button)
         previously_valid = not execute.disabled
         execute.label = "Open   F5" if recover else "Dry run   F5" if dry else "Run   F5"
@@ -583,7 +603,8 @@ class Workbench(App):
         quick = (
             self.board_info is not None
             and (self.editing or previously_valid)
-            and field in ("port", "debug_port", "duration", "output")
+            and field
+            in ("port", "debug_port", "duration", "output", "bulk-interval", "bulk", "retry")
         )
         try:
             if recover and not self.editing:
@@ -609,8 +630,6 @@ class Workbench(App):
             else:
                 plan = self.plan()
                 self.build_alert = self.build_warning(plan, settings)
-            execute.disabled = False
-            details.display = True
             summary = spec.description
             if dry:
                 summary = (
@@ -618,6 +637,10 @@ class Workbench(App):
                     if settings.driver == "pio"
                     else "Dry run · Pass --dry-run to the script"
                 )
+            elif (interval := self.bulk_interval()) is not None:
+                summary = f"Bulk upload · {interval:g} s between attempts · F6 stops"
+            execute.disabled = False
+            details.display = True
             if self.command in ("build", "report", "build-upload") and settings.parameters:
                 count = len(settings.parameters)
                 summary += f" · {count} override" + ("s" if count != 1 else "")
@@ -786,7 +809,7 @@ class Workbench(App):
         self.last = self.profiles.current
         self.drafts.pop(self.key(self.last), None)
         self.connection_edits.pop(project_key(self.last), None)
-        self.form.load(self.last)
+        self.form.load(self.last, keep_repeat=settings == self.form.read())
         self.last = self.form.read()
         self.refresh_inputs()
         self.notify(name, title="Active profile", markup=False)
@@ -886,7 +909,10 @@ class Workbench(App):
             upload = None
             if plan.cwd and plan.command in ("upload", "build-upload") and not plan.simulate:
                 upload = Upload.inspect(
-                    self.form.read(), plan.command, retry=self.query_one("#retry", Checkbox).value
+                    self.form.read(),
+                    plan.command,
+                    retry=self.query_one("#retry", Checkbox).value,
+                    bulk_interval=self.bulk_interval(),
                 )
                 if upload.plan != plan:
                     raise ValueError("Upload command changed. Review the target and try again.")
@@ -906,13 +932,14 @@ class Workbench(App):
             detail = "\n".join(filter(None, (alert, plan.warning, target)))
             if plan.command == "fuses":
                 detail += "\n\n" + Project.read(str(plan.script)).fuses
+            bulk = upload and upload.bulk_interval is not None
             self.confirm_action(
                 self.form.read(),
-                plan.command,
+                "bulk-upload" if bulk else plan.command,
                 Confirm(
-                    self.catalog[plan.command].title,
+                    "Bulk upload" if bulk else self.catalog[plan.command].title,
                     detail,
-                    "Proceed",
+                    "Start bulk" if bulk else "Proceed",
                     details=self.preview_text(plan, upload),
                 ),
                 lambda: self.start(plan, upload),
@@ -951,6 +978,8 @@ class Workbench(App):
         self.query_one("#execute").disabled = True
         self.query_one("#stop").disabled = False
         title = self.catalog[plan.command].title
+        if upload and upload.bulk_interval is not None:
+            title = "Bulk upload"
         if self.monitor_output:
             title = f"{settings.debug_port} · {settings.baud} 8N1"
         self.label_output(title, settings)
@@ -971,7 +1000,7 @@ class Workbench(App):
         def elapsed():
             if self.job is job and label.is_attached:
                 phase = "Waiting" if job.waiting else "Running"
-                if upload and upload.retry:
+                if upload and upload.repeating:
                     phase += f" #{job.attempts}"
                 label.update(f"● {phase} · {monotonic() - started:.1f}s")
 
@@ -1011,9 +1040,17 @@ class Workbench(App):
         self.show_view()
         self.query_one("#stop").disabled = True
         state = "Stopped" if job.stopping else ("Failed" if code is None else f"Exit {code}")
-        if upload and upload.retry:
-            state += f" · {job.attempts} attempt" + ("s" if job.attempts != 1 else "")
-        label.update(f"{state} · {monotonic() - started:.1f}s")
+        if upload and upload.repeating:
+            self.query_one("#percent", Static).update("")
+            if upload.bulk_interval is not None:
+                count = f"{job.successes}/{job.attempts} OK"
+                label.update(f" {state} · {count}")
+                state += f" · Bulk {count}"
+            else:
+                state += f" · {job.attempts} attempt" + ("s" if job.attempts != 1 else "")
+                label.update(f" {state}")
+        else:
+            label.update(f"{state} · {monotonic() - started:.1f}s")
         label.set_class(code != 0 and not job.stopping, "error")
         if job.plan.command not in ("monitor", "help", "status", "ports"):
             try:

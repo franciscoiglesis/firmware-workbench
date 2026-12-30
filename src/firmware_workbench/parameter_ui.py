@@ -9,6 +9,7 @@ from textual.widgets import Button, Checkbox, Input, Label, Select, Static
 from .build_options import compile_options
 from .dialogs import Confirm
 from .native import NativeProject
+from .widgets import StateCheckbox
 
 
 class ParameterPanel(ModalScreen):
@@ -70,7 +71,7 @@ class ParameterPanel(ModalScreen):
                                     allow_blank=False,
                                 )
                             elif item.kind == "boolean":
-                                yield Checkbox(
+                                yield StateCheckbox(
                                     "Enabled", value=value == "1", id=control, compact=True
                                 )
                             else:

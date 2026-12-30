@@ -14,6 +14,7 @@ from .dialogs import PortPicker, ProjectPicker
 from .native import NativeProject
 from .operations import LEVELS, RATES, SERIAL_RATES
 from .ports import serial_ports
+from .widgets import StateCheckbox
 
 
 def choices(key: str, values: tuple[str, ...], default: str = "") -> Select:
@@ -131,14 +132,26 @@ class Options(VerticalScroll):
         with Horizontal(id="row-output", classes="field"):
             yield Label("Capture file")
             yield Input(id="output", placeholder="New file only", compact=True)
-        yield Checkbox("Retry indefinitely · 1 s", id="retry", compact=True)
-        yield Checkbox("Follow output", value=True, id="follow", compact=True)
-        yield Checkbox("Hex display", id="hex_view", compact=True)
-        yield Checkbox("Quiet · file only", id="quiet", compact=True)
+        yield StateCheckbox("Retry indefinitely", id="retry", compact=True)
+        with Horizontal(id="bulk-options"):
+            yield StateCheckbox("Bulk upload", id="bulk", compact=True)
+            yield Input(
+                "1",
+                id="bulk-interval",
+                type="number",
+                compact=True,
+                max_length=8,
+                tooltip="Seconds between uploads",
+                disabled=True,
+            )
+            yield Label("s")
+        yield StateCheckbox("Follow output", value=True, id="follow", compact=True)
+        yield StateCheckbox("Hex display", id="hex_view", compact=True)
+        yield StateCheckbox("Quiet · file only", id="quiet", compact=True)
         yield Static("Command options", id="options-title", classes="section settings-only")
         with Horizontal(id="flags", classes="field"):
-            yield Checkbox("Dry run", id="dry_run", compact=True)
-            yield Checkbox("Verbose", id="verbose", compact=True)
+            yield StateCheckbox("Dry run", id="dry_run", compact=True)
+            yield StateCheckbox("Verbose", id="verbose", compact=True)
         with Horizontal(id="row-topic", classes="field"):
             yield Label("Help topic")
             topics = [("General", "")] + [(cmd, cmd) for cmd in COMMANDS if cmd != "help"]
@@ -169,8 +182,8 @@ class Options(VerticalScroll):
                     )
                 else:
                     row.display = key in keys
-        retry = self.query_one("#retry", Checkbox)
-        retry.display = native and not editing and command == "upload"
+        upload = native and not editing and command == "upload"
+        self.query_one("#retry").display = self.query_one("#bulk-options").display = upload
         self.query_one("#follow").display = editing or (command == "monitor" and not self.app.job)
         self.query_one("#hex_view").display = native and (editing or command == "monitor")
         for flag in ("quiet", "verbose"):
@@ -186,8 +199,17 @@ class Options(VerticalScroll):
             baud.set_options([(rate, rate) for rate in rates])
             baud.value = previous if previous in rates else "115200"
 
-    def load(self, settings: Settings):
-        self.query_one("#retry", Checkbox).value = False
+    @on(Checkbox.Changed, "#bulk, #retry")
+    def choose_repeat(self, event: Checkbox.Changed):
+        if event.value:
+            other = "#retry" if event.checkbox.id == "bulk" else "#bulk"
+            self.query_one(other, Checkbox).value = False
+
+    def load(self, settings: Settings, *, keep_repeat=False):
+        if not keep_repeat:
+            self.query_one("#retry", Checkbox).value = False
+            self.query_one("#bulk", Checkbox).value = False
+            self.query_one("#bulk-interval", Input).value = "1"
         self.sync_rates(settings.driver == "pio")
         self.parameters = dict(settings.parameters)
         self.target = self.app.query_one(Target)

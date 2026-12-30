@@ -34,6 +34,7 @@ class Job:
         self.process: asyncio.subprocess.Process | None = None
         self.stopping = False
         self.attempts = 0
+        self.successes = 0
         self.waiting = False
         self.cancel_retry = asyncio.Event()
         self.resume = asyncio.Event()
@@ -132,11 +133,11 @@ class Job:
         self.process.stdin.write(len(data).to_bytes(2, "big") + data)
         await self.process.stdin.drain()
 
-    async def wait_for_retry(self):
+    async def wait_for_retry(self, seconds: float = 1.0):
         self.waiting = True
         try:
             with suppress(TimeoutError):
-                await asyncio.wait_for(self.cancel_retry.wait(), 1.0)
+                await asyncio.wait_for(self.cancel_retry.wait(), seconds)
         finally:
             self.waiting = False
 

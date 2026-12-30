@@ -53,6 +53,9 @@ Checkbox.-on { color: $mint; }
 Checkbox > .toggle--button { background: #3b596f; color: #3b596f; }
 Checkbox.-on > .toggle--button { color: $ink; background: $mint; }
 #quiet { margin-bottom: 1; }
+#bulk-options { height: 1; }
+#bulk-interval { width: 8; margin-right: 1; }
+#bulk-options Label { color: $muted; }
 #actions { height: 3; margin: 1 0; }
 .buttons { height: auto; }
 Button { content-align: center middle; min-width: 0; width: 1fr; border: none; background: $workbench-field; color: $white; text-style: bold; }

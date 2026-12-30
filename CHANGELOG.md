@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 — 2026-12-30
+
+- Select **Bulk upload** in PlatformIO **Upload only** to repeat after both success and recoverable failure. Set the pause beside the checkbox and stop with F6.
+- Retry ordinary upload failures even when PlatformIO gives no reason. **Retry indefinitely** stops on success. Keep the current repeat mode when saving with F4.
+- Show checked and unchecked states in monochrome terminals. Show when the console has focus and open it with Ctrl+K or `/` from the command menu.
+- Inspect a project with `version`, `envs`, `stat`, `head`, `tail` and literal `grep` searches.
+
 ## 1.3.0 — 2026-12-30
 
 - Use **Recover USB** in the main menu, including without a project or during native serial capture.

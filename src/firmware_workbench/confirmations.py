@@ -12,6 +12,7 @@ ROUTINE = frozenset(
     {
         "clean",
         "upload",
+        "bulk-upload",
         "build-upload",
         "diagnose",
         "identify",

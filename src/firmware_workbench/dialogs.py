@@ -10,6 +10,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, DirectoryTree, Input, OptionList, Select, Static
 
 from .profiles import check_name
+from .widgets import StateCheckbox
 
 
 class Confirm(ModalScreen[bool]):
@@ -29,7 +30,9 @@ class Confirm(ModalScreen[bool]):
             with VerticalScroll(classes="body"):
                 yield Static(self.detail, markup=False)
             if self.can_remember:
-                yield Checkbox("Do not ask again for this project", id="remember", compact=True)
+                yield StateCheckbox(
+                    "Do not ask again for this project", id="remember", compact=True
+                )
             with Horizontal(classes="buttons"):
                 yield Button("Cancel", id="cancel")
                 if self.details:
@@ -194,7 +197,7 @@ F1  Help     F2  Menu     F3  Settings     F4  Save profile
 F5  Run or open           F6  Stop         F7  Expand log
 F8  Device tools          F9  Build files  F10  History
 Ctrl+P  Command preview   Ctrl+B  Build parameters
-Ctrl+K  Project console   Ctrl+Q  Quit
+Ctrl+K or / from menu  Console   Ctrl+Q  Quit
 
 [b]Serial monitor[/b]
 Ctrl+T  Send text or hex  Ctrl+L  Clear display
@@ -204,7 +207,7 @@ Recover USB in the menu can reopen the active port.
 [b]Projects[/b]
 F4 shares programmer and UART settings across environments.
 F3 → Reset confirmations restores prompts. * marks edits.
-Upload only uses the last build. F6 stops retries.
+Upload only uses the last build. F6 stops retries and bulk uploads.
 Type help in the console for read-only commands.
 """
 

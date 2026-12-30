@@ -82,6 +82,53 @@ def test_confirm_per_action_and_project(tmp_path):
     asyncio.run(scenario())
 
 
+def test_console_shortcut_shows_commands_and_accepts_real_keys(tmp_path):
+    (tmp_path / "platformio.ini").write_text("[env:demo]\n")
+
+    async def scenario():
+        app = Workbench(tmp_path / "prefs.json", project=tmp_path)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.press("ctrl+k")
+            assert app.focused.id == "prompt"
+            assert "pwd" in rendered(app) and "Esc" in rendered(app)
+            assert not app.has_output
+            await pilot.press("h", "e", "l", "p", "enter")
+            assert "› help" in rendered(app) and "clear" in rendered(app)
+            await pilot.press("escape")
+            assert app.focused.id == "commands"
+            previous = list(app.console_log.lines)
+            await pilot.press("f3")
+            app.query_one("#port").value = "COM33"
+            await pilot.press("ctrl+k")
+            assert app.focused.id == "prompt" and app.form.read().port == "COM33"
+            assert app.console_log.lines == previous
+            await pilot.press("p", "w", "d", "enter")
+            assert str(tmp_path) in app.console_log.lines
+            await pilot.press("escape")
+            await pilot.click("#prompt")
+            assert app.focused.id == "prompt" and "Esc" in rendered(app)
+
+    asyncio.run(scenario())
+
+
+def test_menu_slash_is_a_console_shortcut_and_paths_still_work(tmp_path):
+    (tmp_path / "platformio.ini").write_text("[env:demo]\n")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/a").write_text("source file")
+
+    async def scenario():
+        app = Workbench(tmp_path / "prefs.json", project=tmp_path)
+        async with app.run_test(size=(110, 30)) as pilot:
+            await pilot.press("slash")
+            assert app.focused.id == "prompt" and not app.focused.value
+            await pilot.press("c", "a", "t", "space", "s", "r", "c", "slash", "a", "enter")
+            assert "source file" in rendered(app)
+            await pilot.press("escape", "f1", "ctrl+k")
+            assert app.screen.query(".dialog")
+
+    asyncio.run(scenario())
+
+
 def test_internal_prompt(tmp_path, monkeypatch):
     root = tmp_path / "workspace"
     root.mkdir()
@@ -323,6 +370,74 @@ def test_project_console_requires_valid_project(tmp_path):
     (tmp_path / "secret").write_text("private")
     with pytest.raises(ValueError, match="project"):
         command("cat secret", Settings(project=str(tmp_path)))
+
+
+def test_console_project_queries_and_bounded_text_tools(tmp_path):
+    import pytest
+
+    from firmware_workbench import __version__
+    from firmware_workbench.commands import Settings
+    from firmware_workbench.console import LIMIT, command
+
+    (tmp_path / "platformio.ini").write_text("[env:dev]\nextra_scripts=pre:hook.py\n[env:prod]\n")
+    (tmp_path / "hook.py").write_text("raise RuntimeError('must not run')")
+    path = tmp_path / "log file"
+    path.write_text("\n".join(f"Item {i}" for i in range(15)) + "\nA.B\nA!B\n")
+    settings = Settings(project=str(tmp_path), environment="dev")
+    assert __version__ in command("version", Settings())
+    assert command("envs", settings).splitlines() == ["* dev", "  prod"]
+    assert command('head "log file"', settings).splitlines() == [f"Item {i}" for i in range(10)]
+    assert command('tail -n 2 "log file"', settings) == "A.B\nA!B"
+    assert command('head -n 1 "log file"', settings) == "Item 0"
+    assert command('grep -i "item 13" "log file"', settings) == "Item 13"
+    assert command('grep A.B "log file"', settings) == "A.B"
+    assert command('grep absent "log file"', settings) == "No matches."
+    assert command('stat "log file"', settings) == f"{path.stat().st_size} bytes"
+    for name in ("version", "envs", "head", "tail", "grep", "stat"):
+        assert name in command("help", Settings())
+    (tmp_path / "large").write_text("start\n" + "x\n" * LIMIT + "final\n")
+    assert command("tail -n 1 large", settings) == "final"
+    assert "final" not in command("grep final large", settings)
+    assert "truncated" in command("grep final large", settings)
+    assert len(command("head -n 100 large", settings).splitlines()) == 100
+    for line in ("head -n -1 large", "tail -n 0 large", "tail -f large", "grep -r x ."):
+        with pytest.raises(ValueError):
+            command(line, settings)
+
+
+def test_all_console_file_queries_reject_unsafe_paths(tmp_path):
+    import os
+
+    import pytest
+
+    from firmware_workbench.commands import Settings
+    from firmware_workbench.console import command
+
+    root = tmp_path / "station"
+    root.mkdir()
+    (root / "platformio.ini").write_text("[env:demo]\n")
+    outside = tmp_path / "secret"
+    outside.write_text("private")
+    (root / "link").symlink_to(outside)
+    (root / "dir").symlink_to(tmp_path, target_is_directory=True)
+    (root / "hardlink").hardlink_to(outside)
+    os.mkfifo(root / "pipe")
+    settings = Settings(project=str(root))
+    for query in ("cat", "head", "tail -n 1", "grep private", "stat"):
+        for name in (
+            "link",
+            "dir/secret",
+            "hardlink",
+            "pipe",
+            "../secret",
+            str(outside),
+            "/etc/passwd",
+        ):
+            with pytest.raises((OSError, ValueError)):
+                command(f"{query} {name}", settings)
+    for line in ("grep hi data | sh", "tail $(pwd)", "head data > copy", "stat data; id"):
+        with pytest.raises(ValueError):
+            command(line, settings)
 
 
 def test_persistent_port_alias_preserves_metadata(tmp_path, monkeypatch):
