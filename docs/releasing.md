@@ -35,7 +35,7 @@ python tools/portable/verify.py dist/portable/firmware-workbench-1.3.0-linux-x86
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
 
 - Linux builds produce a single ELF for x86-64 or ARM64. Test on a compatible glibc system with zlib and an executable temporary directory.
-- Windows x64 builds produce an unsigned EXE. Confirm the file version and record where the checks ran. Native Windows validation includes launching from PowerShell and Explorer and checking F6 cancellation with child processes. The 1.1.0 EXE is available for community testing after checks under Wine only.
+- Windows x64 builds produce an unsigned EXE. Confirm the file version and record where the checks ran. Native Windows validation includes launching from PowerShell and Explorer and checking F6 cancellation with child processes. Label Wine-only builds as community downloads and note that native testing is pending.
 - macOS builds require the Xcode command-line tools. Build on Apple silicon and Intel separately. The ZIP contains an ad hoc signed app targeting macOS 15+. Verify that Finder opens the program in Terminal.
 
 ### Local Arch package
@@ -52,7 +52,7 @@ pacman -Qlp "$PKGDEST"/*.pkg.tar.zst
 
 Extract the package in a temporary directory with `bsdtar -xf` and run its `usr/bin/firmware-workbench --self-test`. Use `pacman -R firmware-workbench` with administrator privileges to remove an installed copy.
 
-### Community downloads for 1.1.0
+### Community downloads
 
 The public Arch package omits `.BUILDINFO` and its `.MTREE` entry. Compare every installed file, permission and link with the original package and check the public copy with `pacman -Qip`. Include the public Arch package and the unsigned Windows executable in the release checksum manifest. Document the environments used to test them and any native checks still pending.
 
