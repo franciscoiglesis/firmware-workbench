@@ -143,7 +143,7 @@ class Options(VerticalScroll):
                 type="number",
                 compact=True,
                 max_length=8,
-                tooltip="Seconds between uploads",
+                tooltip="Seconds before the first upload and after each success",
                 disabled=True,
             )
             yield Label("s")

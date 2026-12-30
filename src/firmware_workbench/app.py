@@ -42,7 +42,7 @@ from .ports import listing
 from .preflight import Upload, bulk_seconds, program
 from .profiles import Profiles, connection, default_path, local_project, project_key
 from .recovery import Recovery
-from .runner import Job
+from .runner import RETRY_DELAY, Job
 from .widgets import StateCheckbox
 
 
@@ -692,7 +692,7 @@ class Workbench(App):
                     else "Dry run · Pass --dry-run to the script"
                 )
             elif (interval := self.bulk_interval()) is not None:
-                summary = f"Bulk upload · {interval:g} s between attempts · F6 stops"
+                summary = f"Bulk · {interval:g} s to start and after success · {RETRY_DELAY:g} s on failure"
             execute.disabled = False
             details.display = True
             if self.command in ("build", "report", "build-upload") and settings.parameters:
@@ -1039,6 +1039,7 @@ class Workbench(App):
         title = self.catalog[plan.command].title
         if upload and upload.bulk_interval is not None:
             title = "Bulk upload"
+            self.job.countdown = self.show_countdown
         if self.monitor_output:
             title = f"{settings.debug_port} · {settings.baud} 8N1"
         self.label_output(title, settings)
@@ -1052,6 +1053,16 @@ class Workbench(App):
         self.show_view()
         self.run_job(self.job, settings, upload)
 
+    def show_countdown(self, seconds: float | None):
+        pending = self.query_one("#pending", Static)
+        if seconds is not None:
+            job = self.job
+            count = f" · {job.successes}/{job.attempts} OK" if job.attempts else ""
+            self.query_one("#exit", Static).update(f" ● Waiting{count}")
+            self.query_one("#percent", Static).update("")
+            pending.update(f"Next upload in {seconds:g} s · F6 to stop")
+        pending.display = seconds is not None
+
     @work
     async def run_job(self, job: Job, settings: Settings, upload=None):
         started = monotonic()
@@ -1059,9 +1070,9 @@ class Workbench(App):
         label = self.query_one("#exit", Static)
 
         def elapsed():
-            if self.job is job and label.is_attached:
+            if self.job is job and label.is_attached and not (job.waiting and job.countdown):
                 phase = "Waiting" if job.waiting else "Running"
-                if upload and upload.repeating:
+                if upload and upload.repeating and job.attempts:
                     phase += f" #{job.attempts}"
                 label.update(f"● {phase} · {monotonic() - started:.1f}s")
 
@@ -1112,7 +1123,7 @@ class Workbench(App):
         if upload and upload.repeating:
             self.query_one("#percent", Static).update("")
             if upload.bulk_interval is not None:
-                count = f"{job.successes}/{job.attempts} OK"
+                count = f"{job.successes}/{job.attempts} OK" if job.attempts else "0 attempts"
                 label.update(f" {state} · {count}")
                 state += f" · Bulk {count}"
             else:

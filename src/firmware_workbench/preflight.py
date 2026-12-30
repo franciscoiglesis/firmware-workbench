@@ -14,7 +14,7 @@ from .artifacts import image_hashes
 from .commands import Settings
 from .devices import Device
 from .operations import Invocation
-from .runner import Job
+from .runner import RETRY_DELAY, Job
 from .targets import options
 
 
@@ -106,7 +106,8 @@ class Upload:
             lines.append("Upload retries · unlimited · 1 second apart · F6 stops")
         if self.bulk_interval is not None:
             lines.append(
-                f"Repeats after success or failure · {self.bulk_interval:g} s pause · F6 stops.\n"
+                f"{self.bulk_interval:g} s pause before the first upload and after success.\n"
+                f"Retry in {RETRY_DELAY:g} s after failure · F6 stops.\n"
                 "A connected board can be written again."
             )
         if self.device.target.custom or self.configuration.get("extra_scripts"):
@@ -217,6 +218,8 @@ class TransportFailure:
 async def program(upload: Upload, job: Job, display):
     identity = None
     bulk = upload.bulk_interval is not None
+    if bulk:
+        await job.wait_for_retry(upload.bulk_interval)
     while not job.stopping:
         job.attempts += 1
         if upload.repeating:
@@ -270,11 +273,14 @@ async def program(upload: Upload, job: Job, display):
             display("\nStopped. Review the upload error.\n")
             return code
         if bulk:
-            display(f"\n{result}\nNext upload in {upload.bulk_interval:g} s · F6 to stop\n")
-            await job.wait_for_retry(upload.bulk_interval)
+            delay = upload.bulk_interval if code == 0 else RETRY_DELAY
+            display(f"\n{result}\n")
+            await job.wait_for_retry(delay)
         else:
             display(f"\n{result}\nRetrying · F6 to stop\n")
             await job.wait_for_retry()
         # An uploader may fail while the interrupt confirmation is open.
         await job.resume.wait()
+    if bulk and job.stopping:
+        display("Next upload cancelled.\n")
     return None

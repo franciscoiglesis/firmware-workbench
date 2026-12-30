@@ -3,6 +3,7 @@ import json
 import os
 from dataclasses import replace
 from itertools import pairwise
+from time import monotonic
 
 import pytest
 
@@ -463,7 +464,7 @@ def test_unrecognized_failures_default_to_retry_after_rechecking(upload, monkeyp
         return 0
 
     async def wait(seconds=1.0):
-        waits.append(seconds)
+        waits.append((job.attempts, seconds))
         if job.attempts >= 2:
             await job.stop()
 
@@ -474,7 +475,7 @@ def test_unrecognized_failures_default_to_retry_after_rechecking(upload, monkeyp
     asyncio.run(program(check, job, output.append))
     assert probes == [1, 2] and job.successes == 1
     assert writes == ([2] if stage == "probe" else [1, 2])
-    assert waits == ([2.5, 2.5] if bulk else [1.0])
+    assert waits == ([(0, 2.5), (1, 1.0), (2, 2.5)] if bulk else [(1, 1.0)])
     assert "Attempt 2" in "".join(output)
 
 
@@ -527,9 +528,16 @@ def test_interrupted_or_unavailable_probe_stops(upload, monkeypatch, code):
         "firmware_workbench.adapters.base.subprocess.run",
         lambda args, **kw: CompletedProcess(args, code, b"", b"Serial port busy"),
     )
-    job.wait_for_retry = lambda *args: pytest.fail("cancelled probe retried")
+    delays = []
+
+    async def wait(seconds):
+        assert job.attempts == 0, "cancelled probe retried"
+        delays.append(seconds)
+
+    job.wait_for_retry = wait
     with pytest.raises(ValueError, match=f"exited {code}"):
         asyncio.run(program(check, job, lambda text: None))
+    assert delays == [1]
     assert job.attempts == 1
 
 
@@ -723,6 +731,8 @@ def test_bulk_options_and_interval_validation(upload):
             assert field.region.right <= upload.query_one("#form").region.right
             await pilot.press("f5")
             assert "7 s pause" in upload.screen.detail
+            assert "before the first upload and after success" in upload.screen.detail
+            assert "1 s after failure" in upload.screen.detail
             await pilot.press("escape")
             for value in ("", "0", "-2", "nan", "inf"):
                 field.value = value
@@ -758,6 +768,64 @@ def test_bulk_options_and_interval_validation(upload):
     asyncio.run(scenario())
 
 
+def test_long_bulk_delay_waits_for_stop_without_spinning(upload):
+    from firmware_workbench.runner import Job
+
+    async def scenario():
+        job = Job(replace(upload.initial, environment="demo").plan("upload"))
+        ticks = []
+        job.countdown = ticks.append
+        task = asyncio.create_task(job.wait_for_retry(1e20))
+        await asyncio.sleep(0.03)
+        await job.stop()
+        await asyncio.wait_for(task, 1)
+        assert ticks == [1e20, None]
+
+    asyncio.run(scenario())
+
+
+def test_bulk_initial_countdown_stops_without_touching_the_board(upload, monkeypatch):
+    from firmware_workbench.preflight import Upload
+
+    def unexpected_probe(self):
+        pytest.fail("Programmer accessed before the countdown finished")
+
+    monkeypatch.setattr(Upload, "verify", unexpected_probe)
+
+    def screen():
+        return "\n".join(line.text for line in upload.screen._compositor.render_strips())
+
+    async def scenario():
+        async with upload.run_test(size=(80, 24)) as pilot:
+            await select_bulk(upload, pilot)
+            await pilot.press("f5")
+            await pilot.click("#confirm")
+            try:
+                await pilot.pause()
+                assert "Next upload in 7 s · F6 to stop" in screen()
+                assert upload.job.waiting and upload.job.attempts == 0
+                await pilot.press("f7")
+                await pilot.pause(1.05)
+                assert screen().count("Next upload in") == 1
+                assert "Next upload in 6 s · F6 to stop" in screen()
+                assert "Waiting #0" not in screen()
+                assert "Attempt 1" not in screen()
+            finally:
+                await pilot.press("f6")
+                assert not isinstance(upload.screen, Confirm)
+                await asyncio.wait_for(upload.workers.wait_for_complete(), 1)
+            await pilot.pause()
+            assert "Next upload in" not in screen()
+            assert "Next upload in" not in "\n".join(upload.console_log.lines)
+            assert "Stopped · 0 attempts" in screen()
+            assert (
+                json.loads(upload.history_path.read_text())["result"] == "Stopped · Bulk 0 attempts"
+            )
+            assert not (upload.path.parent / "count").exists()
+
+    asyncio.run(scenario())
+
+
 def test_bulk_waits_after_failure_and_success_until_f6(upload):
     root = upload.path.parent
     tool = root / ".venv/bin/pio"
@@ -772,9 +840,18 @@ def test_bulk_waits_after_failure_and_success_until_f6(upload):
             assert isinstance(upload.screen, Confirm)
             assert "Bulk upload" in upload.screen.heading
             assert "0.6 s" in upload.screen.detail and "success" in upload.screen.detail
+            started = monotonic()
             await pilot.click("#confirm")
             try:
                 async with asyncio.timeout(7):
+                    while upload.job and not (upload.job.attempts == 1 and upload.job.waiting):
+                        await asyncio.sleep(0.01)
+                    await pilot.pause()
+                    assert any(
+                        "Next upload in 1 s · F6 to stop" in line.text
+                        for line in upload.screen._compositor.render_strips()
+                    )
+                    assert "Waiting · 0/1 OK" in str(upload.query_one("#exit").content)
                     while upload.job and not (upload.job.attempts == 3 and upload.job.waiting):
                         await asyncio.sleep(0.01)
                 assert upload.job and field.disabled and upload.query_one("#bulk").disabled
@@ -789,6 +866,8 @@ def test_bulk_waits_after_failure_and_success_until_f6(upload):
                 await asyncio.wait_for(upload.workers.wait_for_complete(), 1)
             times = list(map(float, (root / "count").read_text().splitlines()))
             assert len(times) == 3 and min(b - a for a, b in pairwise(times)) >= 0.6
+            assert times[0] - started >= 0.6
+            assert times[1] - times[0] >= 1
             assert max(b - a for a, b in pairwise(times)) < 1.6
             result = json.loads(upload.history_path.read_text())["result"]
             assert "Bulk" in result and "Stopped" in result and "2/3" in result
@@ -800,6 +879,7 @@ def test_bulk_waits_after_failure_and_success_until_f6(upload):
             assert "Bulk upload" in row and " Stopped" in row and row.count("Bulk") == 1
             assert "Writing flash 100%" in upload.console_log.lines
             assert "Next" in "\n".join(upload.console_log.lines)
+            assert "Next upload in" not in "\n".join(upload.console_log.lines)
 
     asyncio.run(scenario())
 
@@ -865,7 +945,7 @@ def test_only_bulk_accepts_another_esp_of_the_same_model(upload, monkeypatch, bu
     job.wait_for_retry = wait
     with pytest.raises(ValueError, match="Unexpected ESP chip" if bulk else "Device ID changed"):
         asyncio.run(program(check, job, lambda text: None))
-    assert delays == ([0.2, 0.2] if bulk else [1.0])
+    assert delays == ([0.2, 1.0, 0.2] if bulk else [1.0])
     assert job.successes == int(bulk)
 
 

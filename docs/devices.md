@@ -25,12 +25,12 @@ A signature usually identifies a part type. Many identical boards share the same
 
 In PlatformIO **Upload only**, choose one repeat mode or leave both off for a single upload. F4 keeps the selection for this session. Both modes start off in a new session. Build + upload, dry runs, external scripts and direct memory operations run once.
 
-| Mode | After a recoverable failure | After success |
-| --- | --- | --- |
-| **Retry indefinitely** | Wait one second and retry | Stop |
-| **Bulk upload** | Wait the selected interval and retry | Wait the same interval and upload again |
+| Mode | First upload | After a recoverable failure | After success |
+| --- | --- | --- | --- |
+| **Retry indefinitely** | Start immediately | Retry after 1 second | Stop |
+| **Bulk upload** | Wait the selected interval | Retry after 1 second | Wait the selected interval and upload again |
 
-The bulk interval starts when each attempt ends. Enter a positive number of seconds beside **Bulk upload**. The default is `7`. Fractions such as `2.5` are allowed. Choose enough time to move the programmer between compatible boards. **A board left connected can be written again.** Bulk upload has its own confirmation preference.
+Enter a positive number of seconds beside **Bulk upload**. The default is `7`. Fractions such as `2.5` are allowed. The countdown at the bottom of the log starts when you confirm and restarts after each successful upload. Each device check begins when the countdown ends. Choose enough time to move the programmer between compatible boards. **A board left connected can be written again.** Bulk upload has its own confirmation preference.
 
 Press **F6** during a pause to stop immediately. Interrupting active programming asks for confirmation. F10 records one event with the attempt count. The bulk result counts successful uploads, even if several went to the same board.
 

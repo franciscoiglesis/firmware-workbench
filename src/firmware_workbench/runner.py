@@ -8,10 +8,13 @@ import signal
 import sys
 from collections.abc import Callable
 from contextlib import suppress
+from math import ceil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .operations import Invocation
+
+RETRY_DELAY = 1.0
 
 # UART captures stay byte-for-byte intact. Filter controls only for display.
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -60,6 +63,7 @@ class Job:
         self.attempts = 0
         self.successes = 0
         self.waiting = False
+        self.countdown: Callable[[float | None], None] | None = None
         self.resume = asyncio.Event()
         self.resume.set()
         self.reader: asyncio.Task | None = None
@@ -172,13 +176,27 @@ class Job:
         self.process.stdin.write(len(data).to_bytes(2, "big") + data)
         await self.process.stdin.drain()
 
-    async def wait_for_retry(self, seconds: float = 1.0):
+    async def wait_for_retry(self, seconds: float = RETRY_DELAY):
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + seconds
+        step = 0.1 if seconds < 1 else 1
         self.waiting = True
         try:
-            with suppress(TimeoutError):
-                await asyncio.wait_for(self.stop_requested.wait(), seconds)
+            while not self.stopping and (now := loop.time()) < deadline:
+                wake = deadline
+                if self.countdown:
+                    # Align each update to the same deadline, even after a slow redraw.
+                    remaining = deadline - now
+                    ticks = ceil(remaining / step)
+                    self.countdown(min(seconds, ticks * step))
+                    wake = min(deadline, now + (remaining % step or step))
+                with suppress(TimeoutError):
+                    async with asyncio.timeout_at(wake):
+                        await self.stop_requested.wait()
         finally:
             self.waiting = False
+            if self.countdown:
+                self.countdown(None)
 
     async def stop(self) -> None:
         self.stop_requested.set()

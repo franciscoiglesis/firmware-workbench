@@ -4,7 +4,7 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
-For **1.5.2** with firmware details in the upload log and fixes for repeated uploads, [start from source](#start-from-source).
+For **1.6.0** with a live bulk upload countdown, [start from source](#start-from-source).
 
 ## Install Firmware Workbench 1.3.0
 
@@ -87,7 +87,9 @@ Start with **Build** and **Dry run** to inspect the command without invoking the
 
 Build, Build + upload and Upload only follow new output automatically. The log header shows the original job and updates elapsed time every quarter second. Common upload progress bars show their percentage in the header. Repeated updates replace the current line. Progress depends on what the uploader emits.
 
-PlatformIO **Upload only** has two optional [repeat modes](docs/devices.md#upload-retries). **Retry indefinitely** stops at the first success. **Bulk upload** continues after success and can write the same board again. The pause defaults to seven seconds. Adjust it beside the checkbox, then press F5. Move the programmer during the pause. Press F6 to stop.
+PlatformIO **Upload only** has two optional [repeat modes](docs/devices.md#upload-retries). Both retry recoverable failures after one second. **Retry indefinitely** stops at the first success.
+
+**Bulk upload** counts down before the first upload and after each success. Adjust the pause beside the checkbox (default 7 seconds), then press F5. Move the programmer during the countdown or the same board can be written again. Press F6 to stop.
 
 ## Project console
 

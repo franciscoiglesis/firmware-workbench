@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 — 2026-12-30
+
+- Show a live **Bulk upload** countdown before the first upload and after each success. Adjust the pause beside the checkbox. The default is seven seconds.
+- Retry recoverable failures after one second. Press F6 during any countdown to stop before the next device check.
+
 ## 1.5.2 — 2026-12-30
 
 - Group the firmware name, size, timestamp, short SHA-256 and recorded parameters in the **Upload only** options pane.
