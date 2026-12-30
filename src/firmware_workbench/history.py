@@ -62,6 +62,8 @@ def record(
 def reports(path: Path) -> dict[str, str]:
     result = {}
     try:
+        if path.is_symlink() or not path.is_file():
+            return result
         lines = path.read_text(encoding="utf-8").splitlines()[-200:]
     except (OSError, ValueError):
         return result
@@ -70,13 +72,13 @@ def reports(path: Path) -> dict[str, str]:
             key, report = json.loads(line)["report"]
             if isinstance(key, str) and isinstance(report, str):
                 result[key] = report
-        except (TypeError, KeyError, ValueError):
+        except (TypeError, KeyError, ValueError, RecursionError):
             continue
     return result
 
 
 def history(path: Path) -> str:
-    if not path.is_file():
+    if path.is_symlink() or not path.is_file():
         return "Build or run a device operation to record an entry."
     rows = []
     for line in reversed(path.read_text(encoding="utf-8").splitlines()[-200:]):
@@ -87,7 +89,7 @@ def history(path: Path) -> str:
                 f"{row['time'][:19]}  {row['command']} · {row['result']} · {row['seconds']}s{mode}\n"
                 f"{row['environment']} · {row['project']}"
             )
-        except (ValueError, TypeError, KeyError):
+        except (ValueError, TypeError, KeyError, RecursionError):
             continue
     return "\n\n".join(rows)
 

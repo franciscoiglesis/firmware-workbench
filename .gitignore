@@ -1,29 +1,72 @@
-# Private instructions, configuration and serial captures
+# Private instructions and credentials
 /AGENTS.md
 .agents/
 .aws/
 .codex/
+.ssh/
+.gnupg/
 .env
 .env.*
+id_rsa
+id_ed25519
 *.pem
 *.key
+*.p12
+*.pfx
+
+# Workbench profiles, history, backups and serial captures
 /profiles.json
-*.raw
-*.fwb
+/profile.json
+/settings.json
+/config.json
+/trial.json
+/prefs.json
+*.profiles.json
 history.jsonl
 *.history.jsonl
 .*.json.lock
 .*.jsonl.lock
+backups/
+*.fwb
+*.raw
 *.log
 
-# Python and local build products
+# PlatformIO workspaces and generated firmware
+.pio/
+.platformio/
+*.bin
+*.eep
+*.elf
+*.hex
+*.map
+*.uf2
+
+# Python, test reports and local build products
 .venv*/
+venv/
 dist/
 build/
 *.egg-info/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
 *.py[cod]
 *.whl
+*.bundle
+*.pkg.tar.*
+/tools/arch/pkg/
+/tools/arch/src/
+
+# Local editor and OS files
+.vscode/
+.idea/
+*.swp
+*~
 .DS_Store
+Thumbs.db

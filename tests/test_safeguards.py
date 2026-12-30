@@ -1,4 +1,4 @@
-"""Safety boundaries and positive controls for the RC6 review fixes."""
+"""Safety boundaries and positive controls for workbench operations."""
 
 import os
 from dataclasses import replace
@@ -182,6 +182,57 @@ def test_foreign_journal_preserved(board, original):
     with pytest.raises(ValueError, match="history"):
         record(path, "test", "lab", "build", "OK", 1, False)
     assert path.read_bytes() == original
+
+
+def test_unreadable_profile_preserved_on_startup(board):
+    from firmware_workbench.app import Workbench
+
+    path = Path("profiles.json")
+    nested = "[" * 2000 + "]" * 2000
+    path.write_text(nested)
+    app = Workbench(path)
+    assert app.load_error and app.initial.project == board.project
+    assert path.read_text() == nested
+
+
+def test_non_file_profile_rejected_before_reading(board):
+    from firmware_workbench.profiles import Profiles
+
+    with pytest.raises(ValueError, match="regular file"):
+        Profiles.read(Path.cwd())
+
+
+def test_unreadable_history_line_keeps_valid_entries(board):
+    from firmware_workbench.history import history, record, reports
+
+    path = Path("history.jsonl")
+    record(path, "sample", "lab", "build", "OK", 1, False, ["key", "report"])
+    original = path.read_text() + "[" * 2000 + "]" * 2000 + "\n"
+    path.write_text(original)
+    assert reports(path) == {"key": "report"}
+    assert "sample" in history(path)
+    assert path.read_text() == original
+
+
+def test_history_does_not_follow_links(board):
+    from firmware_workbench.history import history, record, reports
+
+    path = Path("history.jsonl")
+    record(Path("other"), "private", "lab", "build", "OK", 1, False, ["key", "report"])
+    path.symlink_to("other")
+    assert not reports(path)
+    assert "private" not in history(path)
+
+
+@pytest.mark.parametrize("flag", ["--config", "--script", "--project"])
+def test_unresolvable_cli_home_reports_argument_error(flag, monkeypatch, capsys):
+    from firmware_workbench.cli import main
+
+    monkeypatch.setattr("sys.argv", ["fwbench", flag, "~no-such-firmware-workbench-user/file"])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+    assert f"argument {flag}" in capsys.readouterr().err
 
 
 def test_invalid_local_fallback_asks_for_review(board):

@@ -134,6 +134,11 @@ class Device:
             labels.update(version=2, origin="simulator" if self.simulated else "device")
         return labels
 
+    def check_target(self):
+        current = NativeProject.read(self.settings.project)
+        if current != self.project or current.target(self.settings.environment) != self.target:
+            raise ValueError("Target changed. Reopen the device panel.")
+
     def prepare(self, request: Request) -> str | Change:
         action = request.operation
         if action not in OPERATIONS:
@@ -181,6 +186,7 @@ class Device:
                 offset = int(address, 16 if address.startswith("0x") else 10)
         if self.settings.dry_run:
             return f"Dry run · {self.label}\n{OPERATIONS[action]} · {request.path}\nNo device access or file writes."
+        self.check_target()
         identity = self.adapter.identify()
         if action == "identify":
             return f"{self.label}\nDevice ID · {identity}"
@@ -243,9 +249,7 @@ class Device:
         return Change(identity, memory, original, payload, detail)
 
     def commit(self, change: Change) -> str:
-        current = NativeProject.read(self.settings.project)
-        if current != self.project or current.target(self.settings.environment) != self.target:
-            raise ValueError("Target changed after review. Reopen the device panel.")
+        self.check_target()
         operation = (
             "restore-" + change.memory if change.memory in ("flash", "eeprom") else "write-fuse"
         )
@@ -268,5 +272,6 @@ class Device:
         snapshot(change.memory, change.original)
         if change.memory == "flash" and "eeprom" in self.adapter.sizes:
             snapshot("eeprom", self.adapter.read("eeprom"))
+        self.check_target()
         self.adapter.write(change.memory, change.payload)
         return f"{change.memory} written and verified · {len(change.payload):,} bytes\nPrevious contents · {self.directory / prefix}-{change.memory}.fwb"

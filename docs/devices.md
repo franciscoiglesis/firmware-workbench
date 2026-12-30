@@ -44,7 +44,7 @@ Use an explicitly reviewed application range in the selected environment. Set `c
 
 ESP32 uses a local serial port. STM32 requires exactly one ST-Link. Set `custom_fwbench_chip_id` to the expected STM32 product ID before memory operations. Use a raw BIN built for that exact address when verifying. Restoring writes the whole selected range and compares a readback. A region that cannot be verified should be left untouched.
 
-For STM32, [st-flash can erase an entire sector](https://github.com/stlink-org/stlink/blob/v1.9.0/src/stlink-lib/common_flash.c#L1761). RC6 enables **Restore firmware** only for complete erase units within the following recognized combinations. The 4096-byte alignment requirement also applies. Other layouts remain eligible for identification, verification and backup when their prerequisites are met.
+For STM32, [st-flash can erase an entire sector](https://github.com/stlink-org/stlink/blob/v1.9.0/src/stlink-lib/common_flash.c#L1761). The workbench enables **Restore firmware** only for complete erase units within the following recognized combinations. The 4096-byte alignment requirement also applies. Other layouts remain eligible for identification, verification and backup when their prerequisites are met.
 
 | STM32 family | Product ID | Flash capacity | Erase units |
 | --- | --- | --- | --- |
@@ -59,6 +59,6 @@ Choose a new `.fwb` path for a backup. Backups contain the bytes, identity, boar
 
 AVR backups use format version 2. The `origin` field identifies `device` or `simulator`. Restore requires a matching origin. F10 marks AVRDUDE simulator operations as simulated. ESP32 and STM32 backups use format version 1.
 
-Review the old and new bytes or image digest before authorizing a change. F8 checks the environment, device identity and current memory again and saves previous contents under `backups/` beside the profiles. AVR Flash restore covers the entire device Flash and can trigger a chip erase. The workbench also backs up available EEPROM before a Flash restore. Contents such as lock bits may change. Restore EEPROM separately if appropriate. The backup cannot guarantee recovery if access is lost.
+Review the old and new bytes or image digest before authorizing a change. F8 checks the target configuration before contacting the device. After confirmation it rechecks the target, device identity and current memory, then saves the previous contents under `backups/` beside the profiles. A final target check after the backup cancels the write if the configuration changed. Reopen the device panel to review the new target. AVR Flash restore covers the entire device Flash and can trigger a chip erase. The workbench also backs up available EEPROM before a Flash restore. Contents such as lock bits may change. Restore EEPROM separately if appropriate. The backup cannot guarantee recovery if access is lost.
 
 The standalone adapters run without a shell, never request signature overrides and verify writes. No batch operation or dedicated bootloader programming command is provided. Consult [AVRDUDE options](https://avrdudes.github.io/avrdude/8.3/avrdude_4.html), [pymcuprog](https://github.com/microchip-pic-avr-tools/pymcuprog), [esptool](https://docs.espressif.com/projects/esptool/en/latest/esp32/esptool/basic-commands.html) and [ST-Link](https://github.com/stlink-org/stlink) for tool-specific requirements.

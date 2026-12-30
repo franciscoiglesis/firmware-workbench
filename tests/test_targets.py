@@ -192,3 +192,65 @@ def test_header_identifies_clock_protocol_and_port(board, tmp_path):
             assert "16 MHz" in header and "usbasp · usb" in header
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("setting", "directory"),
+    [
+        ("boards_dir = ${PROJECT_DIR}/custom", "custom"),
+        ("core_dir = .local", ".local/boards"),
+        ("platforms_dir = ${PROJECT_DIR}/packages", "packages/atmelavr/boards"),
+    ],
+)
+def test_project_directories_select_the_intended_board(tmp_path, monkeypatch, setting, directory):
+    for name in ("CORE", "BOARDS", "PLATFORMS"):
+        monkeypatch.delenv(f"PLATFORMIO_{name}_DIR", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / "app"
+    folder = root / directory
+    folder.mkdir(parents=True)
+    (root / "platformio.ini").write_text(
+        f"[platformio]\n{setting}\n[env:board]\nplatform=atmelavr\nboard=custom-board\n"
+    )
+    (folder / "custom-board.json").write_text(
+        json.dumps({"build": {"mcu": "atmega328p"}, "upload": {"protocol": "usbasp"}})
+    )
+    target = NativeProject.read(str(root)).target("board")
+    assert (target.mcu, target.protocol) == ("atmega328p", "usbasp")
+
+
+def test_broken_local_board_never_selects_a_global_board(board, tmp_path, monkeypatch):
+    monkeypatch.setenv("PLATFORMIO_CORE_DIR", str(tmp_path / "global"))
+    global_boards = tmp_path / "global/boards"
+    global_boards.mkdir(parents=True)
+    (global_boards / "controller.json").write_text('{"build":{"mcu":"attiny85"}}')
+    (tmp_path / "boards/controller.json").write_text("{")
+    with pytest.raises(ValueError, match="controller.json"):
+        NativeProject.read(board.project).target("one")
+
+
+def test_missing_local_manifest_link_blocks_fallback(board, tmp_path):
+    path = tmp_path / "boards/controller.json"
+    path.unlink()
+    path.symlink_to("missing.json")
+    with pytest.raises(ValueError, match="controller.json"):
+        NativeProject.read(board.project).target("one")
+
+
+@pytest.mark.parametrize("name", ["platformio.ini", "boards/controller.json"])
+def test_special_project_files_are_rejected_before_open(board, tmp_path, monkeypatch, name):
+    import os
+    from pathlib import Path
+
+    path = tmp_path / name
+    path.unlink()
+    os.mkfifo(path)
+    original = Path.open
+
+    def guarded_open(file, *args, **kwargs):
+        assert file != path, "Opening a FIFO would hang the console"
+        return original(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", guarded_open)
+    with pytest.raises(ValueError, match=path.name):
+        NativeProject.read(board.project).target("one")

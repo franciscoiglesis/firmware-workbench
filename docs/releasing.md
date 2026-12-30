@@ -1,15 +1,15 @@
-# Local release preparation
+# Release preparation
 
-Keep the version in `pyproject.toml` in Python distribution format. The examples below use `1.0.0rc6` from Git tag `v1.0.0-rc.6`. Update the example paths for each new candidate. Build in a clean checkout and use a fresh output directory for each candidate. Keep release files and private configuration out of Git.
+Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.0.0` and `v1.0.0`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
 
-During prerelease, test the current commands and data formats. Use profiles and backups created by the build under test. Exclude tests for backward compatibility with prior candidates. Keep checks for damaged data, incorrect targets and simulator backups used on physical devices.
+Test current commands and data formats with profiles and backups created by the build under test. Keep checks for damaged data, incorrect targets and simulator backups used on physical devices.
 
 ## Python and offline packages
 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.0.0-rc.6
+out=dist/v1.0.0
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -21,15 +21,15 @@ For an offline build, supply the runtime wheels with `--wheelhouse /path/to/whee
 
 ## Portable applications
 
-Use a separate environment on each target architecture. This example uses uv with managed CPython. Install the two requirements files and the candidate wheel in one environment so that the license collector can read distribution metadata.
+Use a separate environment on each target architecture. This example uses uv with managed CPython. Install the two requirements files and the application wheel in one environment so that the license collector can read distribution metadata.
 
 ```sh
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_workbench-1.0.0rc6-py3-none-any.whl" \
+  --with "$out/firmware_workbench-1.0.0-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-workbench-1.0.0rc6-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-workbench-1.0.0-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
@@ -43,17 +43,18 @@ Pass the generated file to the verifier on each platform. It runs without Python
 On Arch Linux x86-64 with base-devel and Python, wrap the verified Linux binary with its desktop entry, icon, README and license. The package is for local installation. Standard makepkg build metadata can include local paths and installed package names.
 
 ```sh
-export PKGDEST="$(realpath "$out")"
+export PKGDEST="$(pwd)/dist/local/$(basename "$out")"
+mkdir -p "$PKGDEST"
 (cd tools/arch && BUILDDIR="$(mktemp -d)" makepkg --clean)
-pacman -Qip "$out"/*.pkg.tar.zst
-pacman -Qlp "$out"/*.pkg.tar.zst
+pacman -Qip "$PKGDEST"/*.pkg.tar.zst
+pacman -Qlp "$PKGDEST"/*.pkg.tar.zst
 ```
 
 Extract the package in a temporary directory with `bsdtar -xf` and run its `usr/bin/firmware-workbench --self-test`. Use `pacman -R firmware-workbench` with administrator privileges to remove an installed copy.
 
 ## Final checks
 
-Copy only verified executables for the current candidate from `dist/portable/` into the candidate directory. Rebuild the checksum manifest after adding all files.
+Copy only verified executables for the current version from `dist/portable/` into `$out`. Keep local packages in a separate folder. Rebuild the checksum manifest after adding all files.
 
 ```sh
 (cd "$out" && sha256sum firmware* > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
@@ -63,11 +64,11 @@ Launch with a new profile file from an empty folder or one with an invalid `plat
 
 Save a profile with test ports for one project. Launch from another valid project and check the header, preview and empty port fields. Confirm that F4 asks before replacing the first profile. Cancel and quit. Launch again from the first project to verify that its settings return. Repeat from an empty directory to check the profile fallback. Verify that an explicit target overrides the working directory.
 
-Review the diff, commit the tested source and annotate the candidate locally. Keep the stable version, tag and GitHub publication separate until the candidate has been accepted. For a stable build, update the version, classifier, examples and changelog, then rebuild and repeat the checks. Never relabel candidate binaries as stable.
+Review the diff and commit the tested source. Use an annotated tag. For a stable release, update the version, classifier, examples and changelog before building. Repeat the checks and rebuild every asset from the stable source. Push the branch and the stable tag, then upload the verified packages and checksum manifest to a draft GitHub release. Compare the uploaded files with the manifest before publishing. Check the public downloads after publication.
 
-## RC6 validation matrix
+## 1.0.0 validation matrix
 
-At tag `v1.0.0-rc.6`, all 197 tests passed on Linux x86-64 with CPython 3.11.18 and 3.14.10. That suite included the 73 cases from the RC5 review and additional boundary cases in `tests/test_review.py` and `tests/test_safeguards.py`. PlatformIO Core 6.2.0 compiled the following environments locally using F5. The F9 reports and F10 events were checked for each build.
+Run the Linux suite on x86-64 with CPython 3.11 and 3.14. Use PlatformIO Core 6.2.0 to compile the following environments locally using F5. Check the F9 reports and F10 events for each build.
 
 | Platform | Board | Protocol | Test |
 | --- | --- | --- | --- |

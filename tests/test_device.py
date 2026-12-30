@@ -292,3 +292,36 @@ def test_part_specific_fuse_names(board, tmp_path):
     assert "fuse5" in fuses and "hfuse" not in fuses
     with pytest.raises(ValueError, match="fuse"):
         dev.prepare(Request("write-fuse", address="hfuse", value="01"))
+
+
+def test_device_panel_rechecks_configuration_before_contact(board, tmp_path, monkeypatch):
+    from firmware_workbench.devices import Device, Request
+
+    monkeypatch.delenv("PLATFORMIO_UPLOAD_PORT", raising=False)
+    monkeypatch.setattr(shutil, "which", lambda tool: tool)
+    dev = Device(board, tmp_path / "copies")
+    calls = []
+    monkeypatch.setattr(dev.adapter, "identify", lambda: calls.append("identify") or "1e950f")
+    monkeypatch.setenv("PLATFORMIO_UPLOAD_PORT", "COM8")
+    with pytest.raises(ValueError, match="changed"):
+        dev.prepare(Request("identify"))
+    assert not calls
+
+
+def test_configuration_change_during_final_read_cancels_write(board, tmp_path, monkeypatch):
+    from firmware_workbench.devices import Device, Request
+
+    monkeypatch.delenv("PLATFORMIO_UPLOAD_PORT", raising=False)
+    dev = Device(board, tmp_path / "copies")
+    change = dev.prepare(Request("edit-eeprom", address="1", value="42"))
+    writes = []
+
+    def concurrent_edit(memory):
+        monkeypatch.setenv("PLATFORMIO_UPLOAD_PORT", "COM8")
+        return change.original
+
+    monkeypatch.setattr(dev.adapter, "read", concurrent_edit)
+    monkeypatch.setattr(dev.adapter, "write", lambda *args: writes.append(args))
+    with pytest.raises(ValueError, match="changed"):
+        dev.commit(change)
+    assert not writes

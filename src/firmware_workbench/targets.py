@@ -39,6 +39,42 @@ def section_options(config: ConfigParser, name: str) -> dict[str, str]:
     return section(name)
 
 
+def expand_value(root: Path, config: ConfigParser, value: str) -> str:
+    """Expand project settings without evaluating project code."""
+
+    def expand(match):
+        key = match[1]
+        if key == "PROJECT_DIR":
+            return str(root)
+        group, _, field = key.partition(".")
+        if group == "sysenv":
+            return os.environ.get(field, match[0])
+        if group == "platformio":
+            override = os.getenv("PLATFORMIO_" + field.upper())
+            if override:
+                return override
+            if field == "core_dir":
+                return section_options(config, group).get(field, str(Path.home() / ".platformio"))
+            if field == "workspace_dir":
+                return section_options(config, group).get(field, ".pio")
+        return section_options(config, group).get(field, match[0])
+
+    for _ in range(12):
+        if "$" not in value:
+            return value
+        if len(value) > 8192:
+            break
+        value = re.sub(r"\$\{([^{}]+)\}", expand, value)
+    raise ValueError("Cannot resolve a PlatformIO setting. Check variables and cycles.")
+
+
+def project_path(root: Path, config: ConfigParser, value: str) -> Path:
+    value = expand_value(root, config, value)
+    if not value.strip():
+        raise ValueError("Empty PlatformIO directory.")
+    return root / Path(value).expanduser()
+
+
 def options(config: ConfigParser, environment: str) -> dict[str, str]:
     result = section_options(config, "env:" + environment)
     if port := os.getenv("PLATFORMIO_UPLOAD_PORT"):
@@ -76,21 +112,34 @@ def number(value) -> int:
 def manifest(root: Path, config: ConfigParser, platform: str, board: str) -> dict:
     if not re.fullmatch(r"[\w.+-]+", board):
         return {}
-    core = Path(os.getenv("PLATFORMIO_CORE_DIR") or Path.home() / ".platformio")
-    local = os.getenv("PLATFORMIO_BOARDS_DIR") or section_options(config, "platformio").get(
-        "boards_dir", "boards"
-    )
-    folders = [root / local, core / "boards"]
+    settings = section_options(config, "platformio")
+
+    def directory(key, default):
+        value = os.getenv(f"PLATFORMIO_{key.upper()}") or settings.get(key, default)
+        return project_path(root, config, value)
+
+    core = directory("core_dir", "~/.platformio")
+    folders = [directory("boards_dir", "boards"), core / "boards"]
     if re.fullmatch(r"[\w-]+", platform):
-        platforms = Path(os.getenv("PLATFORMIO_PLATFORMS_DIR") or core / "platforms")
+        platforms = directory("platforms_dir", str(core / "platforms"))
         folders.append(platforms / platform / "boards")
     for folder in folders:
+        path = folder / (board + ".json")
         try:
-            data = json.loads((folder / (board + ".json")).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            path.lstat()
+        except FileNotFoundError:
             continue
-        if isinstance(data, dict):
-            return data
+        except OSError as error:
+            raise ValueError(f"Cannot inspect board manifest · {path}") from error
+        if not path.is_file():
+            raise ValueError(f"Expected a regular board manifest · {path}")
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError) as error:
+            raise ValueError(f"Cannot read board manifest · {path}") from error
+        if not isinstance(data, dict):
+            raise ValueError(f"Invalid board manifest · {path}")
+        return data
     return {}
 
 

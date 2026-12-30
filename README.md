@@ -4,26 +4,20 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P build and simulated upload preview](docs/workspace.png)
 
-## Local release candidate
+## Install Firmware Workbench 1.0.0
 
-**v1.0.0-rc.6** is the latest packaged candidate for 1.0.0. Its packages report `1.0.0rc6`. The development checkout reports `1.0.0rc7.dev0`. See the [changelog](CHANGELOG.md) and [release guide](docs/releasing.md).
+Download a package and [SHA256SUMS](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/SHA256SUMS) from the [1.0.0 release](https://github.com/franciscoiglesis/firmware-workbench/releases/tag/v1.0.0). On Linux, run `sha256sum --check --ignore-missing SHA256SUMS` in the download folder and check that your file reports `OK`. On Windows, compare the output of `Get-FileHash .\firmware-workbench-1.0.0-offline.zip` with the matching entry.
 
-During prerelease, commands, profile formats and backup formats may change between builds without a migration path. Make a fresh [device backup](docs/devices.md#backups-and-write-review) with the build you intend to use.
-
-Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. The examples below start in `dist/v1.0.0-rc.6/`. Verify the files with `sha256sum --check SHA256SUMS` on Linux. In PowerShell, compare `Get-FileHash .\firmware-workbench-1.0.0rc6-windows-x64.exe` with its entry in `SHA256SUMS`.
-
-| Package | How to start |
+| Download | How to start |
 | --- | --- |
-| Linux x86-64 portable | Run `./firmware-workbench-1.0.0rc6-linux-x86_64`. Use `chmod +x` on the file if needed. |
-| Arch Linux or EndeavourOS x86-64 | Install with `sudo pacman -U ./firmware-workbench-1.0.0rc6-1-x86_64.pkg.tar.zst`. Open the application menu or run `firmware-workbench` as a regular user. |
-| Windows x64 portable | Run `.\firmware-workbench-1.0.0rc6-windows-x64.exe` in PowerShell. This unsigned candidate was tested with Wine. |
-| Python wheel | Run `pipx install ./firmware_workbench-1.0.0rc6-py3-none-any.whl` and then `firmware-workbench`. |
-| Offline ZIP | Extract `firmware-workbench-1.0.0rc6-offline.zip`, enter the extracted directory and run `python3 start.py` or `py -3 start.py` on Windows. |
-| Source archive | Extract `firmware_workbench-1.0.0rc6.tar.gz` and follow the [source installation](#start-from-source) steps. |
+| [Linux x86-64 executable](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware-workbench-1.0.0-linux-x86_64) | Run `chmod +x firmware-workbench-1.0.0-linux-x86_64`, then `./firmware-workbench-1.0.0-linux-x86_64`. Python is bundled. |
+| [Python wheel](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware_workbench-1.0.0-py3-none-any.whl) | Run `pipx install ./firmware_workbench-1.0.0-py3-none-any.whl`, then `fwbench`. |
+| [Offline ZIP](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware-workbench-1.0.0-offline.zip) | Extract the archive, enter the extracted folder and run `python3 start.py` or `py -3 start.py` on Windows. The ZIP includes the Python dependencies. |
+| [Source archive](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.0.0/firmware_workbench-1.0.0.tar.gz) | Extract the archive and follow the [source installation](#start-from-source) steps. |
 
-The Linux and Windows executables include Python and the serial monitor. The Python packages and offline ZIP need Python 3.11+. The ZIP includes the dependencies and needs no pip installation. Firmware projects, PlatformIO, board packages, drivers, device tools and optional scripts remain external.
+The wheel, offline ZIP and source archive require Python 3.11 or newer. Use a UTF-8 terminal with at least 80 columns and 24 rows. A wider terminal shows the command menu, form and output side by side. PlatformIO, board packages, drivers, device tools, firmware projects and optional scripts remain external. See the [tool requirements](docs/tools.md) and [local Arch Linux packaging steps](docs/releasing.md#local-arch-package).
 
-Use `--version` to identify the running package. Use `--self-test` to exercise the interface, a simulated build and serial monitor help without opening a port. Portable builds also support `--licenses`. To try the candidate with separate settings, add `--config ./trial.json` when launching the console.
+Use `--version` to identify the running package. Use `--self-test` to exercise the interface, a simulated build and serial monitor help without opening a port. Portable builds also support `--licenses`. To try the workbench with separate settings, add `--config ./trial.json` when launching the console. If you tested a prerelease, create a fresh [device backup](docs/devices.md#backups-and-write-review) before making changes.
 
 ## Start from source
 
@@ -113,4 +107,23 @@ PATH="$PWD/.venv/bin:$PATH" .venv/bin/python -m pytest -q -rs
 
 The Linux test suite uses temporary projects and scripts, the built-in monitor with pseudo-terminals and AVRDUDE 8.3's `dryrun` simulator. Put `.venv/bin` on PATH for the PlatformIO Core 6.2.0 scheduler tests. The tests intercept the scheduler before dispatch to a programmer. Other transport tests use controlled tool responses. See [release preparation](docs/releasing.md) and [tools](docs/tools.md).
 
-The Textual interface delegates process creation to `runner.py`, project metadata to `native.py` and `targets.py`, and command planning to the adapters. `devices.py` coordinates read, review, backup and write operations. `artifacts.py` and `history.py` handle local reports. The application is licensed under [Apache-2.0](LICENSE).
+The Textual interface delegates process creation to `runner.py`, project metadata to `native.py` and `targets.py`, and command planning to the adapters. `devices.py` coordinates read, review, backup and write operations. `artifacts.py` and `history.py` handle local reports.
+
+## License
+
+Unless otherwise stated, this project is licensed under
+Apache-2.0 for software and firmware, and CERN-OHL-P-2.0
+for hardware designs and associated manufacturing files,
+where applicable.
+
+Third-party materials retain their respective licenses.
+
+## Disclaimer
+
+This project and its accompanying materials are provided “as is”, without warranties of any kind, express or implied, including warranties of accuracy, reliability, safety, or fitness for a particular purpose.
+
+You are responsible for assessing whether the project is suitable for your intended use, testing it under the expected conditions, and putting appropriate safeguards in place. Consider the consequences of failure or misuse, especially where people, property, or data could be at risk.
+
+To the fullest extent permitted by applicable law, the authors and contributors disclaim liability for any loss, injury, or damage arising from the use, misuse, modification, distribution, or inability to use this project or anything derived from it. This includes personal injury, property damage, data loss, and financial loss.
+
+This notice does not modify the applicable license terms, override separate written agreements, or limit any rights or obligations that cannot be waived by law.

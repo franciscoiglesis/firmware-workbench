@@ -2,6 +2,7 @@
 
 import json
 import os
+import stat
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
@@ -81,9 +82,13 @@ class Profiles:
     @classmethod
     def read(cls, path: Path, *, detect_project: bool = True) -> "Profiles":
         try:
+            if not stat.S_ISREG(path.stat().st_mode):
+                raise ValueError("Profiles must be stored in a regular file.")
             raw = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return cls.initial(detect_project=detect_project)
+        except RecursionError as error:
+            raise ValueError("Profiles JSON is nested too deeply.") from error
         try:
             if raw["version"] != 1:
                 raise ValueError("Unknown profiles version.")

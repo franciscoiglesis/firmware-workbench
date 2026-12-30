@@ -8,7 +8,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from .targets import TargetInfo, multi_values, section_options
+from .targets import TargetInfo, expand_value, multi_values, project_path, section_options
 
 
 def project_root(folder: str) -> Path:
@@ -16,40 +16,6 @@ def project_root(folder: str) -> Path:
         raise ValueError("Choose a project folder with platformio.ini in Settings.")
     root = Path(folder).expanduser()
     return (root.parent if root.name == "platformio.ini" else root).resolve()
-
-
-def expand_value(root: Path, config: configparser.ConfigParser, value: str) -> str:
-    """Expand project settings without evaluating project code."""
-
-    def expand(match):
-        key = match[1]
-        if key == "PROJECT_DIR":
-            return str(root)
-        group, _, field = key.partition(".")
-        if group == "sysenv":
-            return os.environ.get(field, match[0])
-        if group == "platformio":
-            override = os.getenv("PLATFORMIO_" + field.upper())
-            if override:
-                return override
-            if field == "workspace_dir":
-                return section_options(config, group).get(field, ".pio")
-        return section_options(config, group).get(field, match[0])
-
-    for _ in range(12):
-        if "$" not in value:
-            return value
-        if len(value) > 8192:
-            break
-        value = re.sub(r"\$\{([^{}]+)\}", expand, value)
-    raise ValueError("Cannot resolve a PlatformIO setting. Check variables and cycles.")
-
-
-def project_path(root: Path, config: configparser.ConfigParser, value: str) -> Path:
-    value = expand_value(root, config, value)
-    if not value.strip():
-        raise ValueError("Empty PlatformIO directory.")
-    return root / Path(value).expanduser()
 
 
 @dataclass(frozen=True)
@@ -75,6 +41,8 @@ class NativeProject:
             if canonical in seen:
                 return
             seen.add(canonical)
+            if not path.is_file():
+                raise ValueError(f"Cannot read platformio.ini · Expected a regular file at {path}")
             with path.open(encoding="utf-8") as source:
                 config.read_file(source)
             settings = section_options(config, "platformio")

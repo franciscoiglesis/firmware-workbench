@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-12-29
 
+First stable release of Firmware Workbench. Build and upload PlatformIO projects, inspect firmware, review device operations and monitor a serial port from one terminal.
+
+- Resolve project and PlatformIO board directories before choosing a board definition. Stop on an unreadable definition to avoid falling back to a different board.
+- Recheck the target before accessing a device and again after backups, immediately before writing.
+- Keep the console usable with damaged profile or history data. Skip linked history files and report invalid home directories at the command line.
 - Test current commands, profiles and backups independently of earlier candidates. The Linux suite uses the integrated UART monitor and no longer needs an external firmware checkout.
 
 ## 1.0.0-rc.6 — 2026-12-29
