@@ -26,6 +26,7 @@ class Settings:
     output: str = ""
     hex_view: bool = False
     quiet: bool = False
+    follow: bool = True
     verbose: bool = False
     dry_run: bool = False
     parameters: dict[str, str] = field(default_factory=dict)

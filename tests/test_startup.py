@@ -170,7 +170,7 @@ def test_explicit_selection_takes_precedence(workspace):
     Profiles.initial().save(workspace, "Bench", saved)
     assert Workbench(workspace, project=project).initial == saved
     assert Workbench(workspace, project=project, environment="release").initial == replace(
-        Settings(driver="pio", project=str(project)), environment="release"
+        saved, environment="release"
     )
     assert Workbench(workspace, script=script).initial == Settings(script=str(script))
     assert Profiles.read(workspace).items["Bench"] == saved
@@ -225,7 +225,7 @@ def test_same_project_restores_its_profile_by_resolved_path(workspace, monkeypat
     assert Workbench(workspace).initial == saved
     assert Workbench(workspace, project=Path(".")).initial == saved
     assert Workbench(workspace, project=ini, environment="one").initial == replace(
-        Settings(driver="pio", project=str(ini.parent)), environment="one"
+        saved, project=str(ini.parent), environment="one"
     )
 
 

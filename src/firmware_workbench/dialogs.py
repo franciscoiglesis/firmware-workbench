@@ -7,7 +7,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, DirectoryTree, Input, OptionList, Select, Static
+from textual.widgets import Button, Checkbox, DirectoryTree, Input, OptionList, Select, Static
 
 from .profiles import check_name
 
@@ -20,12 +20,15 @@ class Confirm(ModalScreen[bool]):
         self.heading = title
         self.detail = detail
         self.label = label
+        self.can_remember = self.remember = False
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
             yield Static(self.heading, classes="warning heading", markup=False)
             with VerticalScroll(classes="body"):
                 yield Static(self.detail, markup=False)
+            if self.can_remember:
+                yield Checkbox("Do not ask again for this project", id="remember", compact=True)
             with Horizontal(classes="buttons"):
                 yield Button("Cancel", id="cancel")
                 yield Button(self.label, id="confirm", classes="danger")
@@ -34,6 +37,8 @@ class Confirm(ModalScreen[bool]):
         self.query_one("#cancel").focus()
 
     def on_button_pressed(self, event: Button.Pressed):
+        if self.can_remember:
+            self.remember = self.query_one("#remember", Checkbox).value
         self.dismiss(event.button.id == "confirm")
 
 
@@ -86,6 +91,35 @@ class ProfileName(ModalScreen[str]):
         self.dismiss(name)
 
 
+class ConnectionPicker(ModalScreen[str]):
+    BINDINGS = [("escape", "dismiss", "Cancel")]
+
+    def __init__(self, choices):
+        super().__init__()
+        self.choices = choices
+
+    def compose(self):
+        with Vertical(classes="dialog"):
+            yield Static("Choose project connection settings", classes="heading")
+            yield Static("Profiles disagree. F4 saves the selected settings across environments.")
+            yield OptionList(
+                *(
+                    Text(
+                        f"{name} · {v['port'] or 'auto'} · UART {v['debug_port'] or '–'} {v['baud']}"
+                    )
+                    for name, v in self.choices.items()
+                ),
+                id="connection-choices",
+            )
+            yield Button("Cancel", id="cancel")
+
+    def on_option_list_option_selected(self, event):
+        self.dismiss(list(self.choices)[event.option_index])
+
+    def on_button_pressed(self):
+        self.dismiss()
+
+
 class PortPicker(ModalScreen[str]):
     BINDINGS = [("escape", "dismiss", "Cancel")]
 
@@ -99,7 +133,7 @@ class PortPicker(ModalScreen[str]):
             yield Static(f"Select {self.label}", classes="heading")
             yield OptionList(*(Text(port) for port in self.ports), id="ports")
             yield Static(
-                "Local devices and the last port scan. You can also enter a path manually.",
+                "Connected adapters with valid hardware ID and description. You can also enter a path manually.",
                 classes="muted",
             )
             yield Button("Cancel", id="cancel")
@@ -123,13 +157,14 @@ Ctrl+B  Build parameters for the selected PlatformIO environment
 Tab / Shift+Tab  Move between controls
 Enter / Space  Activate a button or choice
 Esc  Close a dialog or return to commands
+Ctrl+K  Project console     Ctrl+L  Clear display
 Ctrl+Q  Quit
 
 [b]Project at startup[/b]
 Check the project in the header. The console uses --project or --script first, then a valid platformio.ini in the current folder, then the last profile. A matching profile restores its settings. A different project opens a clean session.
 
 [b]Settings and profiles[/b]
-Settings apply immediately. An asterisk indicates unsaved changes. Press F4 to update a profile or save a copy under a new name. Load remembers the selected profile. Defaults resets options and keeps the project. Open only trusted projects. Profiles are stored separately from the project.
+Settings apply immediately. An asterisk indicates unsaved changes. Press F4 to update a profile or save a copy under a new name. Load remembers the selected profile. Defaults resets options and keeps the project. Open only trusted projects. F4 shares programmer and UART settings across project environments. Build settings stay separate. F3 Reset confirmations restores routine prompts for the current project.
 
 [b]Project type[/b]
 F3 opens the project selector. For PlatformIO, enter a folder or browse for platformio.ini and choose an environment. Upload port may be left blank to use project settings or automatic detection. The size target can build artifacts. Platform support for nobuild and size varies.
@@ -142,13 +177,13 @@ F8 lists operations and explains any missing requirements. Reads may reset the d
 [b]Build and programming[/b]
 Ctrl+B shows detected defaults, overrides and generated fields. Use Ctrl+Enter for this session or F4 to save a named profile. Reset restores inherited values. Write INI requires confirmation. Rebuild after parameter changes. Upload only uses the previous image.
 
-Inherit leaves build settings to the selected script. Upload speed is the PC-to-programmer link. Upload HEX uses the previous build. Build + upload requires a successful build. A reset may activate board outputs. Review the project's service procedure first.
+Inherit leaves build settings to the selected script. Upload speed is the PC-to-programmer link. Upload HEX uses the previous build. Build + upload requires a successful build. A reset may activate board outputs. Review the project's service procedure first. PlatformIO Upload only can retry transient connection failures every second until F6. Build + upload runs once.
 
 [b]Monitor[/b]
-Ctrl+T sends a line, text or hex bytes during a PlatformIO monitor session. Hex display keeps the capture byte-exact. PlatformIO mode can reuse the upload port for a later capture. Match the baud of the flashed image. Leave the file blank for console only. Quiet requires a new file. Relative paths start in the launch directory. F6 interrupts capture.
+Ctrl+T sends a line, text or hex bytes during a PlatformIO monitor session. Hex display keeps the capture byte-exact. PlatformIO mode can reuse the upload port for a later capture. Match the baud of the flashed image. Leave the file blank for console only. Quiet requires a new file. Relative paths start in the launch directory. F6 interrupts capture. Clear keeps the capture running. Follow output toggles scrolling. Recover USB reopens the active serial port. Stop first for an individual Linux USB reset with existing permissions.
 
 [b]Console[/b]
-Scroll both axes with the arrow keys. New output follows the end unless you scroll up. The console keeps the most recent 5,000 lines. Use the monitor's capture file for raw bytes.
+While idle, use Ctrl+K for help, pwd, ls, cat, ports, status or clear. File paths stay inside the project. No shell commands are available. Scroll both axes with the arrow keys. Build and upload follow new output. The console keeps the most recent 5,000 lines. Use the monitor's capture file for raw bytes.
 """
 
 

@@ -153,7 +153,8 @@ def test_project_and_profile_precedence(tmp_path, monkeypatch):
     assert "TRACE" in current.diagnostics(complete())
     assert "19200" in current.diagnostics(complete())
     assert ini.read_bytes() == original
-    assert {"COM7", "/dev/ttyUSB12"} <= set(serial_ports("COM7\n---\n/dev/ttyUSB12\n---\n"))
+    scan = "COM7\n---\nHardware ID: USB1\nDescription: adapter\n/dev/ttyUSB12\n---\nHardware ID: USB2\nDescription: board\nCOM3\n---\n"
+    assert set(serial_ports(scan)) == {"COM7", "/dev/ttyUSB12"}
 
 
 def test_bounded_display_for_continuous_uart_data(tmp_path):

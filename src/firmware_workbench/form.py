@@ -90,7 +90,6 @@ class Target(Vertical):
 
 
 class Options(VerticalScroll):
-    last_ports = ""
     rates = RATES
 
     def compose(self) -> ComposeResult:
@@ -133,6 +132,8 @@ class Options(VerticalScroll):
         with Horizontal(id="row-output", classes="field"):
             yield Label("Capture file")
             yield Input(id="output", placeholder="New file only", compact=True)
+        yield Checkbox("Retry indefinitely · 1 s", id="retry", compact=True)
+        yield Checkbox("Follow output", value=True, id="follow", compact=True)
         yield Checkbox("Hex display", id="hex_view", compact=True)
         yield Checkbox("Quiet · file only", id="quiet", compact=True)
         yield Static("Command options", id="options-title", classes="section settings-only")
@@ -143,6 +144,7 @@ class Options(VerticalScroll):
             yield Label("Help topic")
             topics = [("General", "")] + [(cmd, cmd) for cmd in COMMANDS if cmd != "help"]
             yield Select(topics, allow_blank=False, value="", id="topic", compact=True)
+        yield Button("Recover USB", id="recover", compact=True)
         yield Static(id="context", classes="muted", markup=False)
 
     def show_fields(self, command: str, editing: bool):
@@ -154,6 +156,9 @@ class Options(VerticalScroll):
             "Project / auto" if native else "Programmer port"
         )
         keys = spec.options
+        self.query_one("#recover").display = (
+            editing or command in ("monitor", "upload", "build-upload", "ports")
+        ) and not self.app.job
         self.query_one("#parameters").display = native and (
             editing or command in ("build", "build-upload", "upload", "report")
         )
@@ -171,6 +176,9 @@ class Options(VerticalScroll):
                     )
                 else:
                     row.display = key in keys
+        retry = self.query_one("#retry", Checkbox)
+        retry.display = native and not editing and command == "upload"
+        self.query_one("#follow").display = editing or (command == "monitor" and not self.app.job)
         self.query_one("#hex_view").display = native and (editing or command == "monitor")
         for flag in ("quiet", "verbose"):
             self.query_one("#" + flag).display = editing or flag in keys
@@ -186,6 +194,7 @@ class Options(VerticalScroll):
             baud.value = previous if previous in rates else "115200"
 
     def load(self, settings: Settings):
+        self.query_one("#retry", Checkbox).value = False
         self.sync_rates(settings.driver == "pio")
         self.parameters = dict(settings.parameters)
         self.target = self.app.query_one(Target)
@@ -215,7 +224,11 @@ class Options(VerticalScroll):
         event.stop()
         programmer = event.button.id == "pick-port"
         field = self.query_one("#port" if programmer else "#debug_port", Input)
-        ports = serial_ports(self.last_ports)
+        try:
+            ports = serial_ports()
+        except (OSError, ValueError, TypeError) as error:
+            self.notify(str(error), title="Cannot list ports", markup=False)
+            return
         if not ports:
             self.notify("Enter a path or run List ports to refresh.", title="No adapters found")
             field.focus()

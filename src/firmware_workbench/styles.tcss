@@ -128,7 +128,7 @@ ModalScreen { align: center middle; background: #040912 75%; }
 .dialog Button { margin-top: 1; height: 3; content-align: center middle; }
 #confirm, #accept { margin: 1 0 0 1; }
 .short.editing #form .heading, .short.editing #options-title { display: none; }
-.short.editing #form #quiet { margin-bottom: 1; }
+
 .dialog Input { width: 100%; margin: 1 0; }
 #ports { height: auto; max-height: 50vh; margin-bottom: 1; }
 Target, #native-target { height: auto; }
@@ -156,3 +156,14 @@ Target, #native-target { height: auto; }
 .parameter-line Button { margin: 0 0 0 1; width: 8; height: 1; color: $mint; }
 #parameter-error { height: auto; max-height: 3; }
 #parameter-panel .buttons Button { height: 1; min-height: 1; margin-left: 1; }
+#monitor-tools { height: 1; padding: 0 1; }
+#monitor-tools Button { margin-left: 1; max-width: 12; padding: 0; }
+#job-title { text-wrap: nowrap; text-overflow: ellipsis; }
+#prompt { margin: 0 1; width: 1fr; }
+#connection-choices { height: auto; max-height: 48vh; }
+#reset-confirmations { width: 100%; margin-bottom: 1; }
+#recover { width: 100%; margin-top: 1; }
+#monitor-tools #recover-live { width: 13; max-width: 13; }
+#live-follow { margin-right: 0; }
+#recovery-status { height: auto; margin: 1 0; }
+#reconnect, #usb-reset, #rescan { margin-left: 1; }

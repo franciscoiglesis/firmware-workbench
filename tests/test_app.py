@@ -16,7 +16,7 @@ def screen_text(app):
     return "\n".join(line.text for line in app.screen._compositor.render_strips())
 
 
-def test_command_flow(tmp_path):
+def test_command_flow(tmp_path, monkeypatch):
     script = tmp_path / "tool.py"
     script.write_text("import sys\nprint('called', *sys.argv[1:])\nprint('note',file=sys.stderr)\n")
 
@@ -28,11 +28,14 @@ def test_command_flow(tmp_path):
             assert app.focused.id == "port"
             await pilot.press("f5")
             assert not app.has_output
-            app.form.last_ports = "COM7\n---\n"
+            monkeypatch.setattr(
+                "serial.tools.list_ports.comports",
+                lambda: [("COM7", "USB UART", "USB VID:PID=2341:1234")],
+            )
             await pilot.click("#pick-port")
             assert isinstance(app.screen, PortPicker)
             await pilot.press("home", "enter")
-            app.query_one("#port", Input).value = "COM7"
+            assert app.query_one("#port", Input).value == "COM7"
             await pilot.press("f5")
             assert isinstance(app.screen, Confirm)
             assert "COM7" in screen_text(app)

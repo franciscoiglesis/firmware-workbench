@@ -41,16 +41,16 @@ def test_target_resolves_inheritance_board_and_overrides(board):
     assert project.target("two").port == "COM1"
 
 
-def test_profile_per_target_and_environment(board, tmp_path):
+def test_project_connections_and_environment_build_options(board, tmp_path):
     path = tmp_path / "profiles.json"
     lab = replace(board, port="COM7", debug_port="COM8", verbose=True)
     other = replace(board, environment="two", port="COM9")
     Profiles.initial().save(path, "Two", other).save(path, "Lab", lab)
     before = path.read_bytes()
     app = Workbench(path, project=tmp_path, environment="two")
-    assert app.initial == other
+    assert app.initial == replace(other, port="COM7", debug_port="COM8")
     assert Workbench(path, project=tmp_path, environment="host").initial == replace(
-        board, environment="host"
+        board, environment="host", port="COM7", debug_port="COM8"
     )
 
     async def scenario():
@@ -64,10 +64,12 @@ def test_profile_per_target_and_environment(board, tmp_path):
             env = app.query_one("#environment", Select)
             env.value = "two"
             await pilot.pause()
-            assert app.form.read() == other
+            assert app.form.read() == replace(other, port="COM11", debug_port="COM8")
             env.value = "host"
             await pilot.pause()
-            assert app.form.read() == replace(board, environment="host")
+            assert app.form.read() == replace(
+                board, environment="host", port="COM11", debug_port="COM8"
+            )
             await pilot.press("f3", "down", "down", "down", "down")
             assert app.command == "build-upload"
             assert app.query_one("#execute", Button).disabled
@@ -135,10 +137,11 @@ def test_inactive_draft_warns_before_quitting(board, tmp_path):
         async with app.run_test() as pilot:
             await pilot.press("f3")
             app.query_one("#port", Input).value = "COM5"
+            app.query_one("#verbose").value = True
             await pilot.pause()
             app.query_one("#environment", Select).value = "two"
             await pilot.pause()
-            assert not app.form.read().port
+            assert app.form.read().port == "COM5" and not app.form.read().verbose
             assert app.dirty()
             await pilot.press("ctrl+q")
             assert "Quit without saving" in app.screen.heading
@@ -254,3 +257,108 @@ def test_special_project_files_are_rejected_before_open(board, tmp_path, monkeyp
     monkeypatch.setattr(Path, "open", guarded_open)
     with pytest.raises(ValueError, match=path.name):
         NativeProject.read(board.project).target("one")
+
+
+def test_save_shared_connection_and_concurrent_edits(board, tmp_path):
+    path = tmp_path / "profiles.json"
+    saved = Profiles.initial().save(path, "A", replace(board, verbose=True))
+    saved = saved.save(path, "B", replace(board, environment="two"))
+    changed = replace(
+        saved.current,
+        debug_port="COM7",
+        baud="9600",
+        duration="2",
+        quiet=True,
+        output="rx.log",
+        hex_view=True,
+    )
+    saved.save(path, "B", changed)
+    assert Profiles.read(path).items["A"] == replace(changed, environment="one", verbose=True)
+    with pytest.raises(ValueError, match="changed"):
+        saved.save(path, "A", replace(board, debug_port="COM8"))
+
+
+def test_legacy_connection_choice(board, tmp_path):
+    from dataclasses import asdict
+
+    path = tmp_path / "profiles.json"
+    items = {
+        "A": replace(board, port="COM2"),
+        "B": replace(board, environment="two", port="COM3"),
+        "Other": Settings(),
+    }
+    path.write_text(
+        json.dumps(
+            {"version": 1, "active": "Other", "profiles": {k: asdict(v) for k, v in items.items()}}
+        )
+    )
+    initial = path.read_bytes()
+
+    async def scenario():
+        app = Workbench(path, project=tmp_path, environment="one")
+        async with app.run_test() as pilot:
+            assert app.screen.query("#connection-choices")
+            await pilot.press("end", "enter")
+            assert app.form.read() == replace(board, port="COM3")
+            assert path.read_bytes() == initial
+            await pilot.press("f3")
+            app.query_one("#environment", Select).value = "two"
+            await pilot.pause()
+            assert app.form.read() == items["B"]
+            await pilot.press("f4", "enter")
+            assert Profiles.read(path).items["A"].port == "COM3"
+            assert not app.dirty()
+
+    asyncio.run(scenario())
+
+
+def test_shared_edit_does_not_revert_when_an_environment_has_a_draft(board, tmp_path):
+    path = tmp_path / "config.json"
+    Profiles.initial().save(path, "Two", replace(board, environment="two")).save(path, "One", board)
+
+    async def scenario():
+        app = Workbench(path)
+        async with app.run_test() as pilot:
+            await pilot.press("f3")
+            env = app.query_one("#environment", Select)
+            app.query_one("#verbose").value = True
+            await pilot.pause()
+            env.value = "two"
+            await pilot.pause()
+            app.query_one("#port", Input).value = "COM8"
+            await pilot.press("f4", "enter")
+            env.value = "one"
+            await pilot.pause()
+            assert app.form.read() == replace(board, port="COM8", verbose=True)
+            env.value = "two"
+            await pilot.pause()
+            assert app.form.read() == replace(board, port="COM8", environment="two")
+
+    asyncio.run(scenario())
+
+
+def test_legacy_active_profile_supplies_project_connection(board, tmp_path):
+    from dataclasses import asdict
+
+    path = tmp_path / "config.json"
+    one = replace(board, port="COM3", debug_port="COM4", baud="9600", follow=False)
+    other = replace(board, environment="two", port="COM9", verbose=True)
+    path.write_text(
+        json.dumps(
+            {"version": 1, "active": "One", "profiles": {"One": asdict(one), "Two": asdict(other)}}
+        )
+    )
+    original = path.read_bytes()
+    app = Workbench(path, project=tmp_path, environment="two")
+    assert app.initial == replace(one, environment="two", verbose=True)
+    assert path.read_bytes() == original
+
+
+def test_concurrent_new_profile_cannot_replace_shared_changes(board, tmp_path):
+    path = tmp_path / "config.json"
+    base = Profiles.initial().save(path, "base", board)
+    another = Profiles.read(path)
+    base.save(path, "from_a", replace(board, port="COM1"))
+    with pytest.raises(ValueError, match="changed"):
+        another.save(path, "from_b", replace(board, port="COM2"))
+    assert Profiles.read(path).items["base"].port == "COM1"

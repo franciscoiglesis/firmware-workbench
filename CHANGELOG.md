@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 — 2026-12-30
+
+- Open the read-only project console with Ctrl+K. List files, read text, inspect the project and discover serial adapters without starting a shell.
+- Share programmer and UART preferences across PlatformIO environments. Choose a connection when inactive legacy profiles disagree. Save the shared values with F4.
+- Remember routine confirmations by project and action. Restore them in F3. Device write authorization and upload validation remain mandatory.
+- Show incremental upload output and elapsed time, follow build and upload logs, and optionally retry transient connection failures every second in Upload only.
+- Filter incomplete port records. Control serial follow mode, clear the display and reconnect during capture. On supported Linux systems, reset a dedicated USB serial adapter with existing user permissions.
+
 ## 1.1.0 — 2026-12-29
 
 - Press Ctrl+B in a PlatformIO project to inspect compile-time inputs, their origins and generated fields. Discovery reads local C/C++ defaults, INI settings and Python hook syntax without running the hooks.

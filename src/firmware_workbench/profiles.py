@@ -43,15 +43,60 @@ def same_target(saved: Settings, target: Settings) -> bool:
         return False
 
 
+def connection(settings: Settings) -> dict:
+    keys = (
+        "port",
+        "upload_speed",
+        "debug_port",
+        "baud",
+        "duration",
+        "output",
+        "hex_view",
+        "quiet",
+        "follow",
+    )
+    return {key: getattr(settings, key) for key in keys}
+
+
+def project_key(settings: Settings) -> Path | None:
+    if settings.driver == "pio" and settings.project:
+        try:
+            return settings.target_path()
+        except (OSError, RuntimeError, ValueError):
+            pass
+    return None
+
+
 @dataclass(frozen=True)
 class Profiles:
     active: str
     items: dict[str, Settings]
     session: Settings | None = None
 
+    # Keep the saved preference when selecting an environment's build profile.
+    saved_active: str = ""
+
+    def connection_choices(self, target: Settings) -> dict[str, dict]:
+        if not project_key(target):
+            return {}
+        preferred = self.saved_active or self.active
+        if same_target(self.items[preferred], target):
+            return {preferred: connection(self.items[preferred])}
+        choices = {}
+        for name, saved in self.items.items():
+            if same_target(saved, target) and connection(saved) not in choices.values():
+                choices[name] = connection(saved)
+        return choices
+
     @property
     def current(self) -> Settings:
-        return self.session or self.items[self.active]
+        target = self.session or self.items[self.active]
+        choices = self.connection_choices(target)
+        if len(choices) == 1:
+            return replace(target, **next(iter(choices.values())))
+        if choices:
+            return replace(target, **connection(Settings()))
+        return target
 
     @property
     def current_name(self) -> str:
@@ -71,7 +116,12 @@ class Profiles:
                 if saved.environment == target.environment and same_target(saved, target)
             ]
             if len(matches) == 1:
-                return replace(self, active=matches[0], session=None)
+                return replace(
+                    self,
+                    active=matches[0],
+                    session=None,
+                    saved_active=self.saved_active or self.active,
+                )
         return replace(self, session=target)
 
     @classmethod
@@ -109,7 +159,7 @@ class Profiles:
         except (AttributeError, KeyError, TypeError) as error:
             raise ValueError("Invalid profiles file.") from error
 
-    def save(self, path: Path, name: str, settings: Settings) -> "Profiles":
+    def save(self, path: Path, name: str, settings: Settings, *, share: bool = True) -> "Profiles":
         check_name(name)
         settings.validate()
         if settings.target and not Path(settings.target).expanduser().is_absolute():
@@ -126,7 +176,21 @@ class Profiles:
                     raise ValueError(
                         "Profile changed in another session. Reopen or save under a new name."
                     )
-            result = Profiles(name, {**items, name: settings})
+            items = {**items, name: settings}
+            if share and project_key(settings):
+                # Keep the existing profile shape and update only shared fields.
+                for key, saved in items.items():
+                    if key == name or not same_target(saved, settings):
+                        continue
+                    if connection(saved) != connection(settings):
+                        if key not in self.items or connection(self.items[key]) != connection(
+                            saved
+                        ):
+                            raise ValueError(
+                                "Project connection changed in another session. Reopen before saving."
+                            )
+                        items[key] = replace(saved, **connection(settings))
+            result = Profiles(name, items)
             data = {
                 "version": 1,
                 "active": name,

@@ -4,6 +4,8 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P build and simulated upload preview](docs/workspace.png)
 
+This checkout contains **1.2.0**. Follow the [source instructions](#start-from-source) for the features below. The published downloads listed here are for 1.1.0.
+
 ## Install Firmware Workbench 1.1.0
 
 Download a package and [SHA256SUMS](https://github.com/franciscoiglesis/firmware-workbench/releases/download/v1.1.0/SHA256SUMS) from the [1.1.0 release](https://github.com/franciscoiglesis/firmware-workbench/releases/tag/v1.1.0). On Linux, run `sha256sum --check --ignore-missing SHA256SUMS` in the download folder and check that your file reports `OK`. On Windows, compare the output of `Get-FileHash .\firmware-workbench-1.1.0-offline.zip` with the matching entry.
@@ -73,10 +75,20 @@ Check the header before using hardware. The project, environment, MCU, clock, pr
 | F9 | Browse build files, hashes and memory usage |
 | F10 | Review local activity |
 | Ctrl+B | Inspect and edit build parameters for the active PlatformIO environment |
+| Ctrl+K | Focus the read-only project console while idle |
+| Ctrl+L | Clear the monitor display or idle log |
 | Ctrl+T | Send a line, plain text or hex bytes during a serial session |
 | Ctrl+Q | Quit after handling active jobs and unsaved edits |
 
-Start with **Build** and **Dry run** to inspect the command without invoking the toolchain. Turn off Dry run to compile. When the environment defines [default targets](https://docs.platformio.org/en/latest/projectconf/sections/env/options/build/targets.html), **Build** explicitly requests `buildprog` to avoid an inherited upload. **Build + upload** uses the project's upload target. **Upload only** requires an existing image, combines `nobuild` and `upload` and disables automatic cleanup. See [upload checks](docs/devices.md#before-an-upload). The project must support the requested targets. **Size report** may build files. **Clean** deletes build outputs after confirmation.
+Start with **Build** and **Dry run** to inspect the command without invoking the toolchain. Turn off Dry run to compile. When the environment defines [default targets](https://docs.platformio.org/en/latest/projectconf/sections/env/options/build/targets.html), **Build** explicitly requests `buildprog` to avoid an inherited upload. **Build + upload** uses the project's upload target. **Upload only** requires an existing image, combines `nobuild` and `upload` and disables automatic cleanup. See [upload checks](docs/devices.md#before-an-upload). The project must support the requested targets. **Size report** may build files. **Clean** deletes build outputs.
+
+Build, Build + upload and Upload only follow new output automatically. The header updates elapsed time every quarter second. Progress depends on what the uploader emits. **Retry indefinitely** is off by default and available only for PlatformIO **Upload only**. See [retry behavior](docs/devices.md#upload-retries).
+
+## Project console
+
+Press **Ctrl+K** while idle and enter `help`. Use `pwd`, `status`, `ls`, `ls src`, `cat platformio.ini`, `ports` or `clear`. Quote names containing spaces. Up and Down recall the last 50 commands in memory. Esc returns to the command menu.
+
+Commands run inside the application. The console has no shell, executable lookup, redirection, pipes or elevation commands. Paths are relative to the PlatformIO project or the selected script's directory. File access excludes parent traversal, links and special files. Reads are limited to 16 KiB and listings to 500 entries. Keep sensitive text off shared screens. Console input and output stay out of F10 history. Continue to use trusted projects for external builds and uploads.
 
 ## Build parameters
 
@@ -88,7 +100,11 @@ Changing compiler settings requires a rebuild. **Upload only** keeps the existin
 
 Profiles are saved under `$XDG_CONFIG_HOME/firmware-workbench/profiles.json`, defaulting to `~/.config/firmware-workbench/profiles.json`. A new installation reads the former `firmware-build-flash-monitor` profile store if the new store does not exist. The first save or explicit load writes to the new location. Malformed profile stores are preserved and block saving until repaired. Use `--config PATH` to isolate preferences. Profiles are plain text.
 
-A matching active profile restores preferences. A different target starts a clean session. Explicit environment selection and changes in F3 can restore a unique profile for that exact project and environment. Choose among ambiguous profiles with **Load**. Switching environments keeps edits in memory. An asterisk marks unsaved changes. Save each changed environment before quitting. F4 in a new session asks for a name and confirms before replacing an existing profile. Relative target paths become absolute when saved.
+A matching active profile restores preferences. A different target starts a clean session. Explicit environment selection and changes in F3 can restore a unique profile for that exact project and environment. Choose among ambiguous profiles with **Load**. Switching environments keeps edits in memory. An asterisk marks unsaved changes. Save each environment with unsaved build changes before quitting. F4 in a new session asks for a name and confirms before replacing an existing profile. Relative target paths become absolute when saved.
+
+**Programmer** and **Monitor / UART** settings, including the capture filename and follow mode, apply to all environments in the same PlatformIO project. An empty upload override still inherits each environment's project settings. Build parameters, Dry run and Verbose remain independent. F4 updates the connection fields of all profiles for that project. The active profile supplies the initial connection when it belongs to the project. Otherwise the workbench uses the unique saved configuration or asks you to choose when existing profiles disagree. Opening a project alone leaves saved files unchanged.
+
+On a routine prompt, select **Do not ask again for this project** and confirm to remember just that action across environments. This takes effect immediately, independently of F4. **F3 → Reset confirmations** restores prompts for this project. The preference file appends `.confirmations.json` to the selected configuration filename. Keep it private. A damaged or linked preference file leaves prompts enabled. Upload checks still run. Fuse programming, direct writes, USB recovery, interrupting programming, losing edits, overwriting profiles and editing the INI always require review.
 
 A saved profile with ports and no environment requires you to choose an environment before using it. Concurrent saves preserve changes to other profiles. If another session changed the same profile, reopen it or save your edits under a different name. Hidden `.lock` files beside profiles and history coordinate access across sessions.
 
@@ -108,7 +124,11 @@ F10 shows up to 200 local build and device events with timestamps, target paths,
 
 ## Serial monitor
 
+**List ports**, the port selectors and `ports` omit entries missing a meaningful hardware ID or description. Selectors rescan when opened and prefer a persistent Linux by-id path when available. You can enter a port manually.
+
 Select **Serial monitor** and enter a port and baud rate. The monitor uses 8N1. Set seconds to zero for continuous capture. **Hex display** changes the view while the optional capture file receives the original bytes. Choose an unused filename. A relative path starts in the launch directory. **Quiet** requires a capture file. Ctrl+T sends UTF-8 with LF, UTF-8 without a terminator, or hex pairs such as `01 FF 00`. Sending is explicit. Only received bytes go to the capture file. F6 stops the session.
+
+Toggle **Follow output** during monitoring, including in F7, to hold your reading position or return to the latest data. The log keeps up to 5,000 lines. **Clear** or Ctrl+L clears only the display. **Send** opens the Ctrl+T dialog. **Recover USB** offers a serial reconnect during native monitoring and a separate [USB reset](docs/devices.md#recover-usb) while idle.
 
 The native monitor locks connection settings while active. Ctrl+T shows the actual destination. Stop the session before changing ports. A failed port open leaves the capture name available. On POSIX systems, the monitor restores the previous terminal settings on a normal close or a graceful F6 stop.
 

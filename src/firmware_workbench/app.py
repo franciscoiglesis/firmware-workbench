@@ -1,6 +1,5 @@
 """Firmware Workbench terminal interface."""
 
-import asyncio
 from dataclasses import replace
 from pathlib import Path
 from time import monotonic
@@ -17,16 +16,20 @@ from textual.widgets.option_list import Option
 from .adapters.script import Project
 from .artifacts import Artifacts, build_identity, build_report, usage
 from .commands import Settings
+from .confirmations import ROUTINE, Confirmations
+from .console import Prompt, command, display
 from .device_ui import DevicePanel
 from .devices import Device
-from .dialogs import Confirm, Guide, ProfileName, Transmit
+from .dialogs import Confirm, ConnectionPicker, Guide, ProfileName, Transmit
 from .form import Options, Target
 from .history import History, history, record, reports
 from .native import NativeProject
 from .operations import Invocation
 from .parameter_ui import ParameterPanel
-from .preflight import Upload
-from .profiles import Profiles, default_path, local_project
+from .ports import listing
+from .preflight import Upload, program
+from .profiles import Profiles, connection, default_path, local_project, project_key
+from .recovery import Recovery
 from .runner import Job
 
 
@@ -52,6 +55,8 @@ class Workbench(App):
         ("f8", "device", "Device"),
         ("f9", "artifacts", "Files"),
         ("f10", "history", "History"),
+        Binding("ctrl+l", "clear_log", "Clear", show=False, priority=True),
+        Binding("ctrl+k", "prompt", "Console", show=False, priority=True),
         Binding("ctrl+b", "parameters", "Parameters", show=False, priority=True),
         Binding("ctrl+t", "transmit", "Send", show=False),
         Binding("escape", "commands", show=False),
@@ -67,6 +72,7 @@ class Workbench(App):
     ):
         super().__init__()
         self.path = config or default_path()
+        self.confirmations = Confirmations(self.path)
         journal = (
             "history.jsonl"
             if self.path.name == "profiles.json"
@@ -100,6 +106,7 @@ class Workbench(App):
             and local_project() is None
         )
         self.drafts = {}
+        self.connection_edits = {}
         self.last = self.initial
         self.catalog = self.initial.catalog
         self.command = "status"
@@ -107,6 +114,8 @@ class Workbench(App):
         self.expanded = False
         self.job: Job | None = None
         self.has_output = False
+        self.scroll_pending = False
+        self.monitor_output = False
         self.ready = False
 
     def compose(self) -> ComposeResult:
@@ -143,6 +152,9 @@ class Workbench(App):
                             with Horizontal(classes="buttons"):
                                 yield Button("Load", id="load", compact=True)
                                 yield Button("Defaults", id="defaults", compact=True)
+                            yield Button(
+                                "Reset confirmations", id="reset-confirmations", compact=True
+                            )
                             yield Static(str(self.path), markup=False, classes="muted")
                         yield Static("BUILD DIAGNOSTICS", id="info-title", classes="section")
                         yield Static(id="diagnostics", markup=False)
@@ -163,7 +175,22 @@ class Workbench(App):
                             yield Button(
                                 "⤢ F7", id="expand", compact=True, tooltip="Toggle full console"
                             )
+                        with Horizontal(id="monitor-tools"):
+                            yield Checkbox(
+                                "Follow output", value=True, id="live-follow", compact=True
+                            )
+                            yield Button(
+                                "Clear", id="clear", compact=True, tooltip="Clear display · Ctrl+L"
+                            )
+                            yield Button(
+                                "Send",
+                                id="send",
+                                compact=True,
+                                tooltip="Send to active port · Ctrl+T",
+                            )
+                            yield Button("Recover USB", id="recover-live", compact=True)
                         yield Log(id="log", max_lines=5000)
+                    yield Prompt()
         yield Static(id="preview", markup=False)
         yield Static(id="status", markup=False)
         yield Footer(compact=True, show_command_palette=False)
@@ -224,6 +251,27 @@ class Workbench(App):
                 ),
                 self.accept_previous,
             )
+        else:
+            self.choose_connection()
+
+    def choose_connection(self):
+        target = self.form.read()
+        key = project_key(target)
+        choices = self.profiles.connection_choices(target)
+        if len(choices) < 2 or key in self.connection_edits or isinstance(self.screen, ModalScreen):
+            return
+
+        def choose(name):
+            if name:
+                self.connection_edits[key] = choices[name]
+                self.last = replace(target, **choices[name])
+            else:
+                self.last = Settings()
+                self.profiles = replace(self.profiles, session=self.last)
+            self.form.load(self.last)
+            self.show_view()
+
+        self.push_screen(ConnectionPicker(choices), choose)
 
     def accept_previous(self, accepted):
         if not accepted:
@@ -244,6 +292,13 @@ class Workbench(App):
         self.set_class(self.expanded, "expanded")
         self.query_one("#overview").display = self.editing or not self.has_output
         self.query_one("#console-pane").display = self.has_output and not self.editing
+        self.query_one(Prompt).display = not self.editing and not self.job
+        self.query_one("#monitor-tools").display = self.monitor_output
+        self.query_one("#recover-live").display = bool(
+            self.job and self.job.plan.native_command == "monitor"
+        )
+        self.query_one("#send").disabled = not self.job or self.job.plan.native_command != "monitor"
+        self.query_one("#live-follow").disabled = not self.job
         self.form.show_fields(self.command, self.editing)
         self.refresh_inputs()
 
@@ -253,14 +308,52 @@ class Workbench(App):
             self.command = event.option_id
             self.show_view()
 
+    def action_prompt(self):
+        if not isinstance(self.screen, ModalScreen) and not self.job and not self.editing:
+            self.query_one(Prompt).focus()
+
+    @on(Input.Submitted, "#prompt")
+    def submit_command(self, event: Input.Submitted):
+        line = event.value.strip()
+        if not line or self.job or self.editing:
+            return
+        self.query_one(Prompt).remember(line)
+        if line == "clear":
+            self.console_log.clear()
+            return
+        try:
+            output = command(line, self.form.read())
+        except (ValueError, OSError, RuntimeError, TypeError) as error:
+            output = f"Error · {error}"
+        self.monitor_output = False
+        self.has_output = True
+        self.query_one("#job-title", Static).update("Project console")
+        self.query_one("#exit", Static).update("")
+        self.show_view()
+        self.console_log.write(
+            display("› " + line) + "\n" + display(output) + "\n", scroll_end=True
+        )
+
     @on(Input.Changed)
     @on(Select.Changed)
     @on(Checkbox.Changed)
-    def changed(self):
-        if self.ready:
+    def changed(self, event):
+        if self.ready and event.control.id == "live-follow":
+            if self.monitor_output and self.job:
+                self.form.query_one("#follow", Checkbox).value = event.value
+                if event.value:
+                    self.scroll_to_latest()
+            return
+        if self.ready and event.control.id != "prompt":
             current = self.form.read()
             if self.editing and self.key(current) != self.key(self.last):
                 self.switch_target(current)
+            elif self.connection_edits and (key := project_key(current)) in self.connection_edits:
+                if (
+                    connection(current) == connection(self.profiles.current)
+                    and len(self.profiles.connection_choices(current)) < 2
+                ):
+                    self.connection_edits.pop(key)
             self.last = self.form.read()
             if self.last.catalog is not self.catalog:
                 self.update_catalog()
@@ -277,8 +370,16 @@ class Workbench(App):
         )
 
     def switch_target(self, current):
-        if self.last.target and self.last != self.profiles.current:
-            self.drafts[self.key(self.last)] = self.last
+        original = self.profiles.current
+        previous = self.last
+        if key := project_key(previous):
+            if connection(previous) != connection(original):
+                self.connection_edits[key] = connection(previous)
+            elif len(self.profiles.connection_choices(previous)) < 2:
+                self.connection_edits.pop(key, None)
+            previous = replace(previous, **connection(original))
+        if previous.target and previous != original:
+            self.drafts[self.key(previous)] = previous
         target = Settings(
             driver=current.driver,
             project=current.project,
@@ -287,7 +388,11 @@ class Workbench(App):
         )
         self.profiles = self.profiles.select(target, exact=True)
         chosen = self.drafts.pop(self.key(target), self.profiles.current)
+        if key := project_key(target):
+            changes = self.connection_edits.get(key, connection(self.profiles.current))
+            chosen = replace(chosen, **changes)
         self.form.load(chosen)
+        self.choose_connection()
         self.query_one("#saved", Select).value = self.profiles.active
 
     def status(self, message: str, error: bool = False):
@@ -301,6 +406,7 @@ class Workbench(App):
     def dirty(self) -> bool:
         return bool(
             self.drafts
+            or self.connection_edits
             or self.form.read() != self.profiles.current
             or (self.profiles.session and self.key(self.initial) != self.key(self.profiles.current))
         )
@@ -408,6 +514,8 @@ class Workbench(App):
 
     def refresh_inputs(self):
         settings = self.form.read()
+        self.query_one("#recover").disabled = settings.dry_run or self.job is not None
+        self.query_one("#retry").disabled = settings.dry_run or self.job is not None
         self.refresh_header(settings)
         spec = self.catalog[self.command]
         execute = self.query_one("#execute", Button)
@@ -444,7 +552,10 @@ class Workbench(App):
                     else "Live edits · F4 saves a profile"
                 )
                 return
-            plan = self.plan()
+            if self.job and self.job.plan.command == self.command:
+                plan = self.job.plan
+            else:
+                plan = self.plan()
             self.query_one("#preview", Static).update("$ " + plan.preview)
             self.query_one("#preview").remove_class("error")
             if self.job:
@@ -587,9 +698,9 @@ class Workbench(App):
         else:
             self.persist(name, settings)
 
-    def persist(self, name: str, settings: Settings):
+    def persist(self, name: str, settings: Settings, *, share=True):
         try:
-            self.profiles = self.profiles.save(self.path, name, settings)
+            self.profiles = self.profiles.save(self.path, name, settings, share=share)
         except (OSError, RuntimeError, ValueError) as error:
             self.status(f"Profile not saved · {error}", True)
             return
@@ -598,6 +709,7 @@ class Workbench(App):
         selector.value = name
         self.last = self.profiles.current
         self.drafts.pop(self.key(self.last), None)
+        self.connection_edits.pop(project_key(self.last), None)
         self.form.load(self.last)
         self.last = self.form.read()
         self.refresh_inputs()
@@ -610,6 +722,7 @@ class Workbench(App):
             if not ok:
                 return
             self.drafts.clear()
+            self.connection_edits.clear()
             if defaults:
                 current = self.form.read()
                 self.form.load(
@@ -621,7 +734,7 @@ class Workbench(App):
                     )
                 )
             elif not self.load_error:
-                self.persist(name, self.profiles.items[name])
+                self.persist(name, self.profiles.items[name], share=False)
             self.refresh_inputs()
 
         if self.dirty():
@@ -633,6 +746,18 @@ class Workbench(App):
 
     def on_button_pressed(self, event: Button.Pressed):
         match event.button.id:
+            case "recover" | "recover-live":
+                self.action_recover()
+            case "clear":
+                self.action_clear_log()
+            case "send":
+                self.action_transmit()
+            case "reset-confirmations":
+                try:
+                    self.confirmations.update(self.form.read())
+                    self.status("Confirmations restored for this project.")
+                except (OSError, ValueError, RuntimeError) as error:
+                    self.status(str(error), True)
             case "parameters":
                 self.action_parameters()
             case "execute":
@@ -648,6 +773,29 @@ class Workbench(App):
             case "load" | "defaults":
                 self.change_profile(event.button.id == "defaults")
 
+    def confirm_action(self, settings, action, dialog, proceed):
+        try:
+            skip = self.confirmations.skipped(settings, action)
+            dialog.can_remember = action in ROUTINE
+        except (OSError, ValueError, RuntimeError) as error:
+            self.notify(str(error), title="Preferences unavailable", markup=False)
+            skip = False
+        if skip:
+            proceed()
+            return
+
+        def accept(ok):
+            if not ok:
+                return
+            if dialog.remember:
+                try:
+                    self.confirmations.update(settings, action)
+                except (OSError, ValueError, RuntimeError) as error:
+                    self.notify(str(error), title="Preference not saved", markup=False)
+            proceed()
+
+        self.push_screen(dialog, accept)
+
     def action_execute(self):
         if self.job or self.editing or self.expanded or self.query_one("#execute", Button).disabled:
             return
@@ -656,7 +804,9 @@ class Workbench(App):
             alert = self.build_warning(plan, self.form.read())
             upload = None
             if plan.cwd and plan.command in ("upload", "build-upload") and not plan.simulate:
-                upload = Upload.inspect(self.form.read(), plan.command)
+                upload = Upload.inspect(
+                    self.form.read(), plan.command, retry=self.query_one("#retry", Checkbox).value
+                )
                 if upload.plan != plan:
                     raise ValueError("Upload command changed. Review the target and try again.")
         except (ValueError, OSError, RuntimeError) as error:
@@ -675,9 +825,11 @@ class Workbench(App):
                 detail = f"{alert}\n\n{detail}"
             if plan.command == "fuses":
                 detail += "\n\n" + Project.read(str(plan.script)).fuses
-            self.push_screen(
+            self.confirm_action(
+                self.form.read(),
+                plan.command,
                 Confirm(self.catalog[plan.command].title, detail, "Proceed"),
-                lambda ok: self.start(plan, upload) if ok else None,
+                lambda: self.start(plan, upload),
             )
         else:
             self.start(plan)
@@ -686,53 +838,77 @@ class Workbench(App):
         if self.job:
             return
         self.job = Job(plan)
-        if plan.native_command == "monitor" and not plan.simulate:
+        settings = self.form.read()
+        self.monitor_output = plan.command == "monitor" and not settings.dry_run
+        if self.monitor_output:
+            self.query_one("#live-follow", Checkbox).value = settings.follow
+        if self.monitor_output or upload:
             for field in self.form.query("Input, Select, Button, Checkbox"):
                 field.disabled = True
         self.has_output = True
         self.query_one("#execute").disabled = True
         self.query_one("#stop").disabled = False
-        self.query_one("#job-title", Static).update(self.catalog[plan.command].title)
+        title = self.catalog[plan.command].title
+        if self.monitor_output:
+            title = f"{settings.debug_port} · {settings.baud} 8N1"
+        self.query_one("#job-title", Static).update(title)
         self.query_one("#exit", Static).update("● Running")
         self.query_one("#exit").remove_class("error")
         self.console_log.clear()
         if not plan.simulate:
             self.console_log.write("$ " + plan.preview + "\n\n")
         self.show_view()
-        self.run_job(self.job, self.form.read(), upload)
+        self.run_job(self.job, settings, upload)
 
     @work
     async def run_job(self, job: Job, settings: Settings, upload=None):
         started = monotonic()
         code = None
+
+        def elapsed():
+            if self.job is job:
+                phase = "Waiting" if job.waiting else "Running"
+                if upload and upload.retry:
+                    phase += f" #{job.attempts}"
+                self.query_one("#exit", Static).update(f"● {phase} · {monotonic() - started:.1f}s")
+
+        timer = self.set_interval(0.25, elapsed)
         try:
             if upload:
-                self.write_output(await asyncio.to_thread(upload.verify) + "\n")
-            if not job.stopping:
-                code = await job.execute(self.write_output)
+                code = await program(upload, job, self.write_output)
+            elif not job.stopping:
+                if job.plan.command == "ports" and not settings.dry_run:
+                    scan = []
+
+                    def collect(data):
+                        if len(scan) >= 4096:
+                            raise ValueError("Port list too large.")
+                        scan.append(data)
+
+                    code = await job.execute(collect)
+                    raw = "".join(scan)
+                    self.write_output(listing(raw) if code == 0 else raw)
+                else:
+                    code = await job.execute(self.write_output)
         except (OSError, ValueError) as error:
             self.write_output(f"\nCould not run command · {error}\n")
         finally:
+            timer.stop()
             self.job = None
-            if job.plan.native_command == "monitor" and self.is_running:
+            if (self.monitor_output or upload) and self.is_running:
                 for field in self.form.query("Input, Select, Button, Checkbox"):
                     field.disabled = False
 
         if not self.is_running:
             return
-        if (
-            job.plan.command == "ports"
-            and code == 0
-            and not job.plan.simulate
-            and "--dry-run" not in job.plan.args
-        ):
-            self.form.last_ports = "\n".join(self.console_log.lines)
+        self.show_view()
         self.query_one("#stop").disabled = True
         state = "Stopped" if job.stopping else ("Failed" if code is None else f"Exit {code}")
+        if upload and upload.retry:
+            state += f" · {job.attempts} attempt" + ("s" if job.attempts != 1 else "")
         label = self.query_one("#exit", Static)
         label.update(f"{state} · {monotonic() - started:.1f}s")
         label.set_class(code != 0 and not job.stopping, "error")
-        self.refresh_inputs()
         if job.plan.command not in ("monitor", "help", "status", "ports"):
             try:
                 report = None
@@ -765,10 +941,54 @@ class Workbench(App):
             except (ValueError, OSError) as error:
                 self.status(f"History unavailable · {error}", True)
         if job.plan.command in ("help", "status", "ports"):
-            self.console_log.scroll_home(animate=False)
+            self.call_after_refresh(self.console_log.scroll_home, animate=False)
+        elif job.plan.command in ("build", "upload", "build-upload", "monitor"):
+            self.call_after_refresh(self.scroll_to_latest)
+
+    def action_clear_log(self):
+        if (
+            not isinstance(self.screen, ModalScreen)
+            and not self.editing
+            and (not self.job or self.monitor_output)
+        ):
+            self.console_log.clear()
+
+    def scroll_to_latest(self):
+        self.scroll_pending = False
+        if not self.monitor_output or self.query_one("#live-follow", Checkbox).value:
+            self.console_log.scroll_end(animate=False, immediate=True, x_axis=False)
 
     def write_output(self, text: str):
-        self.console_log.write(text, scroll_end=self.console_log.is_vertical_scroll_end)
+        log = self.console_log
+        follow = log.is_vertical_scroll_end
+        if self.monitor_output:
+            follow = self.query_one("#live-follow", Checkbox).value
+        elif self.job and self.job.plan.command in ("build", "upload", "build-upload"):
+            follow = True
+        log.write(text, scroll_end=False)
+        # Log computes its virtual height before pruning the oldest rows.
+        removed = log.virtual_size.height - log.line_count
+        if removed > 0:
+            log.virtual_size = log.virtual_size.with_height(log.line_count)
+            if not follow:
+                log.scroll_to(y=max(0, log.scroll_y - removed), animate=False, immediate=True)
+        if follow and not self.scroll_pending:
+            self.scroll_pending = True
+            self.call_after_refresh(self.scroll_to_latest)
+
+    def action_recover(self):
+        job = self.job
+        settings = self.form.read()
+        if settings.dry_run or isinstance(self.screen, ModalScreen):
+            return
+        if job:
+            if job.plan.native_command != "monitor" or job.stopping:
+                return
+            args = dict(arg.split("=", 1) for arg in job.plan.args if "=" in arg)
+            self.push_screen(Recovery(args["--debug-port"], args["--baud"], job))
+        else:
+            port = settings.debug_port if self.command == "monitor" else settings.port
+            self.push_screen(Recovery(port or settings.debug_port, settings.baud))
 
     def action_transmit(self):
         job = self.job
@@ -792,14 +1012,26 @@ class Workbench(App):
         job = self.job
         if not job or job.stopping:
             return
-        if job.plan.warning and job.plan.command in ("upload", "build-upload", "fuses"):
+        if (
+            not job.waiting
+            and job.plan.warning
+            and job.plan.command in ("upload", "build-upload", "fuses")
+        ):
+            job.resume.clear()
+
+            def decide(ok):
+                if ok:
+                    self.interrupt(job)
+                else:
+                    job.resume.set()
+
             self.push_screen(
                 Confirm(
                     "Interrupt programming?",
                     "Interrupting a write may leave the device only partially programmed.",
                     "Interrupt",
                 ),
-                lambda ok: self.interrupt(job) if ok else None,
+                decide,
             )
         else:
             self.interrupt(job)
@@ -816,7 +1048,7 @@ class Workbench(App):
             self.status("Press Ctrl+Q to quit.")
 
     def action_quit(self):
-        if isinstance(self.screen, DevicePanel):
+        if isinstance(self.screen, (DevicePanel, Recovery)):
             self.screen.action_close()
         elif isinstance(self.screen, ModalScreen):
             self.screen.dismiss()

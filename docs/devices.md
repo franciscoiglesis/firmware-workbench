@@ -21,6 +21,24 @@ Review the target, protocol and port. A port explicitly selected in F3 takes pri
 
 A signature usually identifies a part type. Many identical boards share the same signature. An ST-Link serial identifies the probe. In particular, seeing an ID alone does not establish the exact board revision or the wiring. Use a known port and a single intended target. Do not disconnect or change the target during programming.
 
+## Upload retries
+
+Select **Retry indefinitely** in PlatformIO **Upload only** to retry recognized connection problems such as a busy port or failed synchronization. The workbench waits one second between attempts, including after transient identification errors. The retry option is local to the session. F6 cancels the wait immediately. Interrupting active programming still asks for confirmation. Build + upload, dry runs, external scripts and direct memory operations never retry automatically.
+
+Every attempt checks the reviewed target, configuration, input files and available device identity. Changed inputs, identity mismatches, verification failures and unrecognized errors stop the operation. F10 shows one event with the attempt count. A custom uploader owns its device checks. Use a stable port and keep the intended device connected. The retry loop never resets the USB bus or invokes USB recovery.
+
+## Recover USB
+
+Open **Recover USB** from the port, upload or monitor controls. Stop other software using the adapter first. **Rescan** updates the list. Each recovery action requires confirmation. Opening a port or resetting USB can reset the board and activate its outputs.
+
+- **Reconnect serial** during native monitoring closes and reopens the same port at the same baud. The original capture stays open. Incoming data can be lost while disconnected. If reopening fails, inspect the log and start a new session with an unused capture filename. While idle, this action checks that the selected adapter can be opened and released.
+- **Reset USB device** is available while idle for supported dedicated USB serial adapters on Linux. The application checks the USB interfaces, driver, device nodes and current user's write access to the USB node. It checks identity again before issuing a [device reset](https://docs.kernel.org/driver-api/usb/usb.html) and rescans afterward. A successful reset request does not establish firmware communication.
+- Serial access alone may be insufficient for USB reset. The application does not request elevated privileges, modify access rules, reset host controllers or rescan PCI. If the device disappears, has unrelated interfaces, or the controller stops responding, reconnect the cable manually and rescan.
+
+### Manual recovery check
+
+Use a spare supported adapter on a safe bench, with no active programming. As a regular user, record its port and serial number, start capture, send known data from a second device, reconnect and send more data. Expect a reconnection message and both received sequences in the original capture. Stop with F6. With existing USB access, select the same adapter, review its identity, confirm the reset and check the rescan and subsequent serial reception. Without access, expect a disabled reset button and a reason. Automated tests simulate the USB device and never issue a hardware reset.
+
 ## AVR
 
 Use an exact `board_build.mcu` or a board definition with an MCU. Common programmer names include `usbasp`, `usbtiny`, `atmelice_isp`, `atmelice_updi`, `jtag2updi` and `serialupdi`. See [the adapter](../src/firmware_workbench/adapters/avr.py) for the full list. Set a serial programmer port in F3. Custom upload commands and flags may prevent a direct AVRDUDE connection. AVRDUDE supplies the part signature, memory sizes and fuse masks. A failed signature check stops the operation.

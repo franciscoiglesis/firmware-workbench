@@ -140,7 +140,9 @@ class DevicePanel(ModalScreen):
         if self.device.settings.dry_run:
             self.perform(request)
         else:
-            self.app.push_screen(
+            self.app.confirm_action(
+                self.device.settings,
+                request.operation,
                 Confirm(
                     OPERATIONS[request.operation],
                     self.device.label
@@ -149,7 +151,7 @@ class DevicePanel(ModalScreen):
                     + "\nRead the device now? It may reset. Any device write requires a separate review.",
                     "Continue",
                 ),
-                lambda ok: self.perform(request) if ok else None,
+                lambda: self.perform(request),
             )
 
     @work(exclusive=True)

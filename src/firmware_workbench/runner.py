@@ -15,6 +15,7 @@ from .operations import Invocation
 
 # UART captures stay byte-for-byte intact. Filter controls only for display.
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+PARTIAL_ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*)?\Z")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 
 
@@ -32,6 +33,11 @@ class Job:
         self.plan = plan
         self.process: asyncio.subprocess.Process | None = None
         self.stopping = False
+        self.attempts = 0
+        self.waiting = False
+        self.cancel_retry = asyncio.Event()
+        self.resume = asyncio.Event()
+        self.resume.set()
         self.reader: asyncio.Task | None = None
 
     async def execute(self, display: Callable[[str], None]) -> int:
@@ -39,6 +45,8 @@ class Job:
             display(self.plan.preview + "\n")
             return 0
         argv = self.plan.argv
+        if self.plan.native_command == "monitor":
+            argv.append("--framed-input")
         if self.plan.project_config:
             with TemporaryDirectory(prefix="fwbench-") as folder:
                 config = Path(folder) / "platformio.ini"
@@ -49,6 +57,14 @@ class Job:
     async def run(self, argv, display):
         external = getattr(sys, "frozen", False) and argv[0] != sys.executable
         environment = external_environment() if external else os.environ.copy()
+        if self.plan.command in ("upload", "build-upload"):
+            # PlatformIO 6.2 buffers the uploader by line on non-interactive pipes.
+            environment.update(
+                PLATFORMIO_FORCE_ANSI="true",
+                PLATFORMIO_NO_ANSI="false",
+                PLATFORMIO_DISABLE_PROGRESSBAR="false",
+                PYTHONUNBUFFERED="1",
+            )
         environment.update(self.plan.updates)
         self.process = process = await asyncio.create_subprocess_exec(
             *argv,
@@ -79,8 +95,14 @@ class Job:
     async def stream(self, output: asyncio.StreamReader, display: Callable[[str], None]):
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         column = 0
+        pending = ""
         while data := await output.read(8192):
-            text = CONTROL.sub("�", ANSI.sub("", decoder.decode(data)))
+            text = pending + decoder.decode(data)
+            pending = ""
+            if partial := PARTIAL_ANSI.search(text):
+                pending = partial.group()[:128]
+                text = text[: partial.start()]
+            text = CONTROL.sub("�", ANSI.sub("", text))
             # A raw adapter may never send a newline. Bound the size of each log row.
             lines = []
             for part in text.splitlines(keepends=True):
@@ -97,13 +119,31 @@ class Job:
             display(tail)
 
     async def send(self, data: bytes) -> None:
+        if not 1 <= len(data) <= 4096:
+            raise ValueError("Send 1–4096 bytes.")
+        await self._frame(data)
+
+    async def reconnect(self):
+        await self._frame(b"")
+
+    async def _frame(self, data: bytes):
         if not self.process or self.stopping or not self.process.stdin:
             raise RuntimeError("Serial monitor is not running.")
-        self.process.stdin.write(data)
+        self.process.stdin.write(len(data).to_bytes(2, "big") + data)
         await self.process.stdin.drain()
+
+    async def wait_for_retry(self):
+        self.waiting = True
+        try:
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self.cancel_retry.wait(), 1.0)
+        finally:
+            self.waiting = False
 
     async def stop(self) -> None:
         self.stopping = True
+        self.cancel_retry.set()
+        self.resume.set()
         process = self.process
         if process is None or self.reader is None:
             return

@@ -377,8 +377,8 @@ def test_profiles_concurrent_sessions():
     path = Path("prefs.json")
     Profiles.initial().save(path, "base", cfg)
     a, b = Profiles.read(path), Profiles.read(path)
-    a.save(path, "from_a", replace(cfg, port="COM1"))
-    b.save(path, "from_b", replace(cfg, port="COM2"))
+    a.save(path, "from_a", replace(cfg, verbose=True))
+    b.save(path, "from_b", replace(cfg, dry_run=True))
     assert {"from_a", "from_b"} <= Profiles.read(path).items.keys()
 
 
