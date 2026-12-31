@@ -20,11 +20,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 
 private val light = lightColorScheme(
     primary = Color(0xff00694F), onPrimary = Color.White,
@@ -70,7 +73,8 @@ private fun Workspace(app: Workbench) {
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp, 6.dp),
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding().padding(12.dp, 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (page == Page.Home) {
                     Image(painterResource(R.drawable.chip), null,
@@ -114,7 +118,7 @@ private fun Workspace(app: Workbench) {
         }
     ) { padding ->
         holder.SaveableStateProvider(page.name) {
-            Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())
+            Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberPageScroll())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (app.message.isNotBlank()) {
@@ -141,6 +145,22 @@ private fun Workspace(app: Workbench) {
             }
         }
     }
+}
+
+@Composable
+private fun rememberPageScroll(): ScrollState {
+    val scroll = rememberScrollState()
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    // The first measure can clamp the saved position before system bar insets arrive.
+    DisposableEffect(view, scroll) {
+        val restored = scroll.value
+        val callback = view.doOnPreDraw {
+            if (scroll.value < restored) scope.launch { scroll.scrollTo(restored) }
+        }
+        onDispose { callback.removeListener() }
+    }
+    return scroll
 }
 
 @Composable

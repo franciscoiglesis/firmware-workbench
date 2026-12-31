@@ -2,7 +2,7 @@
 
 The Android app works offline with a USB host connection. Build the firmware on the desktop. Transfer a trusted Intel HEX file or a Workbench package to the phone. The app does not require a server, a system Python installation or a desktop process.
 
-**Hardware validation is pending.** Use a test bench and a spare board. Opening a port and identifying an MCU can reset it and start its outputs. Keep a known recovery programmer and a verified backup available.
+**Physical programming and UART validation are pending.** Use a test bench and a spare board. Opening a port and identifying an MCU can reset it and start its outputs. Keep a known recovery programmer and a verified backup available.
 
 ## Prepare firmware on the desktop
 
@@ -55,3 +55,14 @@ adb install -r build/outputs/apk/debug/FirmwareWorkbench-debug.apk
 ```
 
 The debug APK uses a local development signature and a separate application ID. See [release preparation](releasing.md) for signing and hardware checks.
+
+## Phone validation
+
+The 1.7.1 debug build was tested on an ARM64 Xiaomi running Android 15. The following checks passed with the phone connected to the PC for debugging.
+
+- Open an Intel HEX file and a Workbench package from Downloads. Cancel the Android file picker and return to the application. Check the displayed digest against the desktop image.
+- Import ATtiny3217 and ATtiny1616 packages. Check the target and recorded parameters. Reject a damaged HEX and a package with modified metadata. Keep the previous image available. Disable programming for an unsupported protocol or a missing programmer.
+- Scroll to the last build parameter, visit Settings, return, recreate the activity and send it to the background. The same parameter and scroll position remained visible. Rotate the activity and check that the file and target are preserved.
+- Check the dark theme, a 320 dp wide layout, Back and the navigation links. With a simulated serial session, open the phone keyboard, send a line to the test queue and check that navigating away and back preserves an unsent message.
+
+The serial test used an in-memory queue. The [USB bench checks](releasing.md#android-release) still require a programmer, a separate UART connection and test boards.

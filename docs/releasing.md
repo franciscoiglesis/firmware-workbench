@@ -1,6 +1,6 @@
 # Release preparation
 
-Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.7.0` and `v1.7.0`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
+Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.7.1` and `v1.7.1`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
 
 Test current commands and data formats with profiles and backups created by the build under test. Keep checks for damaged data, incorrect targets and simulator backups used on physical devices.
 
@@ -9,7 +9,7 @@ Test current commands and data formats with profiles and backups created by the 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.7.0
+out=dist/v1.7.1
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -27,9 +27,9 @@ Use a separate environment on each target architecture. This example uses uv wit
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_workbench-1.7.0-py3-none-any.whl" \
+  --with "$out/firmware_workbench-1.7.1-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-workbench-1.7.0-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-workbench-1.7.1-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
@@ -108,10 +108,10 @@ Use the [Android build instructions](android.md#development). Gradle reads the d
 Keep the production keystore outside the checkout. Use Android build tools on PATH and supply the path to the existing signing key in `FWBENCH_KEYSTORE`. Let apksigner request its passwords privately. Run from the repository root after the platform checks.
 
 ```sh
-out=dist/v1.7.0
+out=dist/v1.7.1
 mkdir -p "$out"
 (cd android && ./gradlew assembleRelease)
-apk="$out/firmware-workbench-1.7.0-android.apk"
+apk="$out/firmware-workbench-1.7.1-android.apk"
 apksigner sign --ks "$FWBENCH_KEYSTORE" --out "$apk" android/build/outputs/apk/release/FirmwareWorkbench-release-unsigned.apk
 apksigner verify --verbose --print-certs "$apk"
 (cd "$out" && sha256sum firmware* > SHA256SUMS && sha256sum --check --strict SHA256SUMS)

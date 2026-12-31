@@ -4,7 +4,7 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
-For **1.7.0**, [start from source](#start-from-source). Use **F9 → Export for mobile** to transfer a HEX image and its recorded build settings. The [Android app](docs/android.md) includes offline USB programming, readback verification and serial monitoring. Physical hardware validation is pending.
+For **1.7.1**, [start from source](#start-from-source). Use **F9 → Export for mobile** to transfer a HEX image and its recorded build settings. The [Android app](docs/android.md) includes offline USB programming, readback verification and serial monitoring. [Phone tests](docs/android.md#phone-validation) passed on Android 15. Physical programming and UART validation are pending.
 
 ## Install Firmware Workbench 1.3.0
 

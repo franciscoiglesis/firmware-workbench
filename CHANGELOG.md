@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1 — 2026-12-30
+
+- Preserve the position of scrolled Android pages when the activity is recreated and keep the header legible after returning from Settings.
+
 ## 1.7.0 — 2026-12-30
 
 - Export a reviewed Intel HEX file and matching build details from F9 as a portable `.fwpack`.
