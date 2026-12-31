@@ -4,7 +4,8 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
-For **1.7.1**, [start from source](#start-from-source). Use **F9 → Export for mobile** to transfer a HEX image and its recorded build settings. The [Android app](docs/android.md) includes offline USB programming, readback verification and serial monitoring. [Tests on Android 15](docs/android.md#phone-validation) covered programming and verifying an ATtiny3217 and an ATtiny1616 through jtag2updi, plus two-way UART communication on a separate connection.
+For **1.8.0**, [start from source](#start-from-source). Use **F9 → Export for mobile** to transfer a HEX image and its recorded build settings. The [Android app](docs/android.md) includes offline USB programming, readback verification and serial monitoring. [Earlier 1.7.1 tests on Android 15](docs/android.md#phone-validation) covered programming and verifying an ATtiny3217 and an ATtiny1616 through jtag2updi, plus two-way UART communication on a separate connection.
+The [Android editions](docs/android.md#development) share all firmware features. Community has no Internet permission. The [Play launch](distribution/google-play/README.md) and [website](website/deployment/README.md) are in preparation.
 
 ## Install Firmware Workbench 1.3.0
 

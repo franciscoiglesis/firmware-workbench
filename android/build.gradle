@@ -10,19 +10,39 @@ def (major, minor, patch) = workbenchVersion.tokenize('.').collect { it.toIntege
 
 android {
     namespace 'io.github.franciscoiglesis.fwbench'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId 'io.github.franciscoiglesis.fwbench'
         minSdk 24
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        targetSdk 35
-        versionCode major * 1000000 + minor * 1000 + patch
+        targetSdk 36
+        def revision = providers.gradleProperty('buildNumber').getOrElse('0').toInteger()
+        if (!(revision in 0..999) || minor > 99 || patch > 99) throw new GradleException("Invalid Android version")
+        versionCode = ((major * 100 + minor) * 100 + patch) * 1000 + revision
         versionName workbenchVersion
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
+    flavorDimensions += "distribution"
+    productFlavors {
+        github {
+            dimension "distribution"
+            applicationIdSuffix ".community"
+        }
+        play {
+            dimension "distribution"
+            def app = providers.gradleProperty("admobApp").getOrElse("ca-app-pub-3940256099942544~3347511713")
+            manifestPlaceholders = [admobApp: app]
+            [ADMOB_APP: app,
+             BANNER: providers.gradleProperty("admobBanner").getOrElse("ca-app-pub-3940256099942544/6300978111"),
+             BILLING_KEY: providers.gradleProperty("billingPublicKey").getOrElse("")].each { key, value ->
+                if (!(value ==~ /[A-Za-z0-9+~\/=\-]*/)) throw new GradleException("Invalid Play configuration")
+                buildConfigField "String", key, '"' + value + '"'
+            }
+        }
+    }
     buildFeatures { compose true; buildConfig true }
     buildTypes {
-        debug { applicationIdSuffix ".debug" }
+        debug { applicationIdSuffix ".dev.debug" }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -44,6 +64,9 @@ chaquopy {
 }
 
 dependencies {
+    playImplementation "com.android.billingclient:billing:8.3.0"
+    playImplementation "com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0"
+    playImplementation "com.google.android.ump:user-messaging-platform:4.0.0"
     implementation platform("androidx.compose:compose-bom:2025.04.01")
     implementation "androidx.activity:activity-compose:1.10.1"
     implementation "androidx.compose.material3:material3"

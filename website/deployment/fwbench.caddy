@@ -1,0 +1,7 @@
+redir /firmware-workbench /firmware-workbench/ 308
+handle_path /firmware-workbench/* {
+	root * /srv/firmware-workbench
+	header X-Content-Type-Options nosniff
+	header Content-Security-Policy "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+	file_server
+}

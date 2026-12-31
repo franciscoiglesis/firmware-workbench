@@ -1,0 +1,21 @@
+:root { font: 112%/1.65 system-ui, sans-serif; background: #f4faf7; color: #102a30 }
+body { margin: 0 }
+header { background: #102a30; padding: 1.4rem 6vw }
+header, nav, header a { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem }
+header { justify-content: space-between }
+header a { color: #fff; font-weight: 700; text-decoration: none }
+nav a { font-size: .84rem; gap: .2rem }
+nav span { color: #79e7c0 }
+main { margin: 3rem auto; width: min(90%, 46rem) }
+section { padding: 1rem 0 3rem; border-bottom: 1px solid #97bbae }
+h1, h2 { line-height: 1.05; letter-spacing: -.04em; font-size: clamp(2rem, 7vw, 4.4rem) }
+a { color: #00634c; text-underline-offset: .22em }
+a:hover { text-decoration: underline }
+pre { overflow: auto; padding: 1rem; color: #79e7c0; background: #102a30 }
+.button { display: inline-block; padding: .6rem 1.4rem; background: #00634c; color: white; border-radius: .6rem }
+.screens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 2rem }
+.screens img { width: 100%; height: auto; border-radius: 1rem }
+@media (max-width: 36rem) {
+  .screens { display: flex; overflow-x: auto; scroll-snap-type: x mandatory }
+  .screens a { flex: 0 0 75%; scroll-snap-align: start }
+}

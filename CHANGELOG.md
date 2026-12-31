@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0 — Unreleased
+
+- Split Android into offline Community and Google Play builds targeting API 36. Add English and Spanish controls, optional Play ad removal, consent controls and an idle Home banner.
+- Add distribution checks, a bilingual website and a review-only example package.
+
 ## 1.7.1 — 2026-12-30
 
 - Preserve the position of scrolled Android pages when the activity is recreated and keep the header legible after returning from Settings.

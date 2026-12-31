@@ -45,18 +45,47 @@ Active USB work uses a connected-device foreground service. Returning to a scree
 
 The desktop wheel includes `firmware_workbench` and `fwbench_core`. The Android Gradle project packages only the portable Python sources via [Chaquopy](https://chaquo.com/chaquopy/doc/current/android.html). Kotlin owns USB permissions, the foreground service, private storage and Compose screens. The shared parser and serial encoder have no Android or Textual dependency. Add device geometry in the part catalog. Add protocol adapters separately from the transport. The desktop continues to use its external tools.
 
-Use JDK 17, the Android SDK platform 35, build tools 35.0.0 and platform tools. Set `ANDROID_HOME` to the SDK directory. The first build requires network access to resolve dependencies.
+Use JDK 17, Android SDK platform 36, build tools 35.0.0 and platform tools. Set ANDROID_HOME to the SDK directory. The first build requires network access to resolve dependencies.
 
 ```sh
 cd android
-./gradlew testDebugUnitTest lintDebug assembleDebug
-adb install -r build/outputs/apk/debug/FirmwareWorkbench-debug.apk
-./gradlew connectedDebugAndroidTest
+./gradlew assembleGithubDebug
+./gradlew assembleGithubRelease
+./gradlew bundlePlayRelease
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest
+./gradlew lintGithubDebug lintPlayDebug
+./gradlew assemblePlayDebug
+adb install -r build/outputs/apk/github/debug/FirmwareWorkbench-github-debug.apk
+./gradlew connectedGithubDebugAndroidTest connectedPlayDebugAndroidTest
 ```
 
-The debug APK uses a local development signature and a separate application ID. See [release preparation](releasing.md) for signing and hardware checks.
+Community uses io.github.franciscoiglesis.fwbench.community and excludes Google monetization SDKs and Internet permission. Play uses io.github.franciscoiglesis.fwbench. Debug builds append .dev.debug. Storage is private to each ID. Export captures before removing an older build and reselect firmware and settings in the new edition. An older independently signed build using the Play ID cannot be updated by a different signing key.
+
+### Play configuration
+
+Store public values in the developer Gradle user home gradle.properties. Defaults use Google sample IDs and disable billing and ads until a purchase verification key is supplied. Use sample IDs for ad testing. Configure a licensed test account and the release ID through internal distribution for purchase tests.
+
+```properties
+admobApp=ca-app-pub-3940256099942544~3347511713
+admobBanner=ca-app-pub-3940256099942544/6300978111
+billingPublicKey=
+```
+
+Use the Base64 RSA public licensing key for this app. Never put a private key here. The Play source set handles Google Billing, UMP and Google Mobile Ads Next-Gen under their respective Google terms. See [third-party notices](../android/src/main/assets/licenses/) and [Play preparation](../distribution/google-play/README.md). App sources remain Apache-2.0.
+
+Only verified, completed remove_ads purchases enable Premium. The client acknowledges ownership, caches it privately and queries again on resume and manual restoration. No server stores receipts. Client verification has limited fraud protection. Refund detection and acknowledgement retries depend on Play connectivity. Unresolved and pending states suppress advertising. Neither entitlement nor consent controls any hardware feature.
+
+### Platform boundaries
+
+The portable Python layer owns image parsing, programming policy, page verification and serial encoding. Android supplies the port transport, permissions, private storage and foreground lifetime. Compose owns navigation. Distribution implementations own commercial UI and SDKs. Desktop tooling remains independent.
+
+For a future iOS feasibility study, compare SwiftUI with Kotlin Multiplatform and Compose Multiplatform. [CPython on iOS](https://docs.python.org/3/using/ios.html) supports embedding, subject to framework packaging and extension constraints. Test physical CH340 access and jtag2updi timing first. Review [External Accessory](https://developer.apple.com/documentation/externalaccessory) and [USBDriverKit](https://developer.apple.com/documentation/usbdriverkit) constraints. iPhone compatibility is unverified.
+
+See [release preparation](releasing.md#android-release) for signing and hardware checks.
 
 ## Phone validation
+
+The 1.8.0 development builds installed and updated independently on one Android 15 ARM64 phone. The previous debug package remained installed. Both passed the offline parser, serial encoding, navigation and scroll restoration instrumentation tests. Six [Play screenshots](../website/public/screens/) were captured from the Compose root with no USB device attached. Billing was unconfigured. The following physical results belong to 1.7.1 and must be repeated for the new signed builds.
 
 The 1.7.1 debug build was tested on an ARM64 Xiaomi running Android 15. The following checks passed with the phone connected to the PC for debugging.
 

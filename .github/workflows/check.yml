@@ -1,0 +1,60 @@
+name: Verify Workbench
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -c requirements-runtime.txt -e '.[dev]'
+      - run: ruff check src tests tools
+      - run: ruff format --check src tests tools
+      - run: python tools/check_distribution.py
+      - run: python -m pytest -q -rs
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          curl -fsSL https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          echo "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+      - working-directory: android
+        run: |
+          ./gradlew assembleGithubDebug assemblePlayDebug testGithubDebugUnitTest testPlayDebugUnitTest lintGithubDebug lintPlayDebug
+          ./gradlew assembleGithubRelease bundlePlayRelease
+          ./gradlew dependencies --configuration githubReleaseRuntimeClasspath > "$RUNNER_TEMP/community.txt"
+          ./gradlew dependencies --configuration playReleaseRuntimeClasspath > "$RUNNER_TEMP/play.txt"
+          for sdk in com.android.billingclient:billing com.google.android.ump:user-messaging-platform com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk; do
+            if grep -F "$sdk" "$RUNNER_TEMP/community.txt"; then exit 1; fi
+            grep -F "$sdk" "$RUNNER_TEMP/play.txt"
+          done
+      - run: |
+          apk=(android/build/outputs/apk/github/release/*.apk)
+          bundle=(android/build/outputs/bundle/playRelease/*.aab)
+          python tools/verify_android.py "$apk" "$bundle" "$RUNNER_TEMP/bundletool.jar"
+          sha256sum "$apk" "$bundle" > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+      - name: Enable emulator acceleration
+        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: cd android && ./gradlew connectedGithubDebugAndroidTest connectedPlayDebugAndroidTest

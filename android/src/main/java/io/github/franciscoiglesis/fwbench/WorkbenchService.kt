@@ -38,7 +38,7 @@ class WorkbenchService : Service() {
             val channelId = "device"
             if (Build.VERSION.SDK_INT >= 26) {
                 getSystemService(NotificationManager::class.java).createNotificationChannel(
-                    NotificationChannel(channelId, "USB operations", NotificationManager.IMPORTANCE_LOW)
+                    NotificationChannel(channelId, translateMessage("USB operations", resources.configuration.locales[0].language), NotificationManager.IMPORTANCE_LOW)
                 )
             }
             val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
@@ -46,7 +46,8 @@ class WorkbenchService : Service() {
                 PendingIntent.FLAG_IMMUTABLE)
             startForeground(1, NotificationCompat.Builder(this, channelId)
                 .setSmallIcon(R.drawable.notification)
-                .setContentTitle(job.label).setContentText(job.channel.label)
+                .setContentTitle(translateMessage(job.label, resources.configuration.locales[0].language))
+                .setContentText(translateMessage(job.channel.label, resources.configuration.locales[0].language))
                 .setContentIntent(open).setOngoing(true).build())
         } catch (error: Exception) {
             app.finish(job, error.reason(), false)

@@ -1,6 +1,6 @@
 # Release preparation
 
-Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.7.1` and `v1.7.1`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
+Use the version in `pyproject.toml` for Python packages and add a leading `v` to the stable Git tag. The examples use `1.8.0` and `v1.8.0`. Build from a clean checkout and use a fresh output directory for each version. Keep release files and private configuration out of Git.
 
 Test current commands and data formats with profiles and backups created by the build under test. Keep checks for damaged data, incorrect targets and simulator backups used on physical devices.
 
@@ -9,7 +9,7 @@ Test current commands and data formats with profiles and backups created by the 
 Run the [development checks](../README.md#development-and-verification) in a Python 3.11+ virtual environment. With that environment active, run the following commands from the repository root.
 
 ```sh
-out=dist/v1.7.1
+out=dist/v1.8.0
 python -m build --outdir "$out"
 python -m twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python tools/bundle.py --dist "$out"
@@ -27,9 +27,9 @@ Use a separate environment on each target architecture. This example uses uv wit
 uv run --no-project --isolated --managed-python --python 3.13.18 \
   --with-requirements requirements-runtime.txt \
   --with-requirements tools/portable/requirements.txt \
-  --with "$out/firmware_workbench-1.7.1-py3-none-any.whl" \
+  --with "$out/firmware_workbench-1.8.0-py3-none-any.whl" \
   python tools/portable/build.py
-python tools/portable/verify.py dist/portable/firmware-workbench-1.7.1-linux-x86_64
+python tools/portable/verify.py dist/portable/firmware-workbench-1.8.0-linux-x86_64
 ```
 
 Pass the generated file to the verifier on each platform. It runs without Python on PATH from a temporary folder with spaces and Unicode characters. It checks help, version, license notices, noninteractive error handling and the offline self-test.
@@ -105,16 +105,24 @@ Use the [Android build instructions](android.md#development). Gradle reads the d
 3. Exercise a separate UART and an independent port on a supported multichannel adapter. Exchange text and hex, export a raw capture and compare incoming bytes. Verify that outgoing bytes and raw payloads are absent from history. Test stop and reconnect.
 4. Test a narrow display, soft keyboard, dark theme, Back, rotation, notifications and background return. The selected file, inputs and operation status must survive recreation without dispatching a second job. After process loss, review the interruption before starting again.
 
-Keep the production keystore outside the checkout. Use Android build tools on PATH and supply the path to the existing signing key in `FWBENCH_KEYSTORE`. Let apksigner request its passwords privately. Run from the repository root after the platform checks.
+Keep developer-controlled keys outside the checkout with encrypted external backups. Each version reserves 1,000 build numbers. Use a new increasing buildNumber from 0 to 999 for every track upload, recording the last used number in release records. With two digits each for minor and patch, 1.8.0 build 1 becomes 10800001. The default build is 0.
+
+Run the [submission checks](../distribution/google-play/README.md) before signing. Supply the Community and upload keystore paths, upload alias and bundletool JAR as environment variables. Configure real Play values only after account verification. Use Android build tools on PATH. Run from the root and enter passwords interactively.
 
 ```sh
-out=dist/v1.7.1
+set -eu
+version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+out="dist/v$version"
 mkdir -p "$out"
-(cd android && ./gradlew assembleRelease)
-apk="$out/firmware-workbench-1.7.1-android.apk"
-apksigner sign --ks "$FWBENCH_KEYSTORE" --out "$apk" android/build/outputs/apk/release/FirmwareWorkbench-release-unsigned.apk
+(cd android && ./gradlew -PbuildNumber="${BUILD_NUMBER:?}" assembleGithubRelease bundlePlayRelease)
+apk="$out/firmware-workbench-$version-android-community.apk"
+aab="$out/firmware-workbench-$version-android-play.aab"
+apksigner sign --ks "$FWBENCH_KEYSTORE" --out "$apk" android/build/outputs/apk/github/release/*-unsigned.apk
 apksigner verify --verbose --print-certs "$apk"
+jarsigner -keystore "$PLAY_UPLOAD_KEYSTORE" -signedjar "$aab" android/build/outputs/bundle/playRelease/*.aab "$PLAY_UPLOAD_ALIAS"
+jarsigner -verify -verbose -certs "$aab"
+python tools/verify_android.py "$apk" "$aab" "$BUNDLETOOL"
 (cd "$out" && sha256sum firmware* > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
 ```
 
-Check the signing certificate against the expected release identity. Repeat the on-device checks with the signed APK. Do not publish development signatures, unsigned APKs or unverified builds.
+Compare certificate fingerprints against the controlled release identities. Repeat the device checks on signed distributions. After explicit release authorization, upload the AAB to Play internal testing. Publish the signed Community APK, source archive, certificate fingerprint, checksums and installation instructions through GitHub Releases only after all gates pass. Keep the AAB out of public downloads and generate a separate public checksum list excluding private outputs. Never publish unsigned or development artifacts.

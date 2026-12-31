@@ -1,0 +1,11 @@
+<resources>
+    <string name="remove_ads">"Remove ads"</string>
+    <string name="restore_purchase">"Restore purchase"</string>
+    <string name="privacy_options">"Privacy options"</string>
+    <string name="purchase_pending">"Purchase pending"</string>
+    <string name="checking_purchase">"Checking purchase…"</string>
+    <string name="google_play_unavailable_try_restoring">"Google Play unavailable. Try restoring later."</string>
+    <string name="purchase_cancelled">"Purchase cancelled."</string>
+    <string name="one_time_purchase">"One-time purchase"</string>
+    <string name="privacy_policy">"Privacy policy"</string>
+</resources>

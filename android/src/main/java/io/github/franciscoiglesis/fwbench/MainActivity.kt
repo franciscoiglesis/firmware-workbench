@@ -1,5 +1,6 @@
 package io.github.franciscoiglesis.fwbench
 
+import androidx.compose.ui.res.stringResource
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -21,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -45,12 +48,19 @@ private val dark = darkColorScheme(
 )
 
 class MainActivity : ComponentActivity() {
+    private val edition by lazy { distribution(this) }
+
+    override fun onDestroy() {
+        edition.close()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) dark else light) {
-                Workspace(application as Workbench)
+                Workspace(application as Workbench, edition)
             }
         }
     }
@@ -58,18 +68,25 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         (application as Workbench).refresh()
+        edition.restore()
     }
 }
 
 
 @Composable
-private fun Workspace(app: Workbench) {
+private fun Workspace(app: Workbench, edition: Distribution) {
     var path by rememberSaveable { mutableStateOf<List<Page>>(listOf(Page.Home)) }
     val page = path.last()
     val holder = rememberSaveableStateHolder()
     val go: (Page) -> Unit = { path = navigate(path, it) }
     val back: () -> Unit = { go(path.getOrElse(path.lastIndex - 1) { Page.Home }) }
     BackHandler(path.size > 1, back)
+    val size = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime.getBottom(density) > 0
+    val banner = with(density) {
+        bannerFits(page, app.busy, ime, size.width.toDp().value.toInt(), size.height.toDp().value.toInt())
+    }
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
@@ -81,7 +98,7 @@ private fun Workspace(app: Workbench) {
                         Modifier.padding(6.dp).size(32.dp).clip(RoundedCornerShape(7.dp)))
                 } else {
                     IconButton(onClick = back) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                     }
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -90,28 +107,33 @@ private fun Workspace(app: Workbench) {
                             path.dropLast(1).forEachIndexed { index, parent ->
                                 if (index > 0) Text(" / ", color = MaterialTheme.colorScheme.outline)
                                 TextButton({ go(parent) }, contentPadding = PaddingValues(0.dp)) {
-                                    Text(parent.name, style = MaterialTheme.typography.labelMedium)
+                                    Text(parent.title(), style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
                     }
-                    Text(if (page == Page.Home) "Firmware Workbench" else page.name,
+                    Text(if (page == Page.Home) "Firmware Workbench" else page.title(),
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 if (page != Page.Settings) IconButton(onClick = { go(Page.Settings) }) {
-                    Icon(Icons.Default.Settings, "Settings")
+                    Icon(Icons.Default.Settings, stringResource(R.string.settings))
                 }
             }
         },
         bottomBar = {
             Column {
+                if (banner && edition.adsAllowed) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                        edition.Banner()
+                    }
+                }
                 app.active?.let { ActiveOperation(it) }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     for ((destination, icon) in listOf(Page.Home to Icons.Default.Home,
                         Page.Serial to Icons.Default.PlayArrow, Page.History to Icons.AutoMirrored.Filled.List)) {
                         NavigationBarItem(selected = page == destination,
                             onClick = { go(destination) }, icon = { Icon(icon, null) },
-                            label = { Text(destination.name) })
+                            label = { Text(destination.title()) })
                     }
                 }
             }
@@ -126,10 +148,10 @@ private fun Workspace(app: Workbench) {
                     Row(Modifier.fillMaxWidth().background(
                         if (app.failed) colors.errorContainer else colors.secondaryContainer,
                         RoundedCornerShape(12.dp)), verticalAlignment = Alignment.CenterVertically) {
-                        Text(app.message, Modifier.padding(12.dp).weight(1f),
+                        Text(localMessage(app.message), Modifier.padding(12.dp).weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (app.failed) colors.onErrorContainer else colors.onSecondaryContainer)
-                        IconButton(onClick = { app.report("") }) { Icon(Icons.Default.Close, "Dismiss") }
+                        IconButton(onClick = { app.report("") }) { Icon(Icons.Default.Close, stringResource(R.string.dismiss)) }
                     }
                 }
                 when (page) {
@@ -139,7 +161,7 @@ private fun Workspace(app: Workbench) {
                     Page.Upload -> UploadScreen(app)
                     Page.Serial -> SerialScreen(app)
                     Page.History -> HistoryScreen(app)
-                    Page.Settings -> SettingsScreen(app)
+                    Page.Settings -> { SettingsScreen(app); edition.Settings() }
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -176,24 +198,24 @@ private fun ActiveOperation(job: Operation) {
     Surface(color = Color(0xff102A30), contentColor = Color.White) {
         Row(Modifier.fillMaxWidth().padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(job.label, style = MaterialTheme.typography.labelLarge)
-                Text(if (stopping) "Stopping…" else status, style = MaterialTheme.typography.bodySmall)
+                Text(localMessage(job.label), style = MaterialTheme.typography.labelLarge)
+                Text(if (stopping) stringResource(R.string.stopping) else localMessage(status), style = MaterialTheme.typography.bodySmall)
             }
             Button(enabled = !stopping, onClick = {
                 if (job.action == Action.Upload) confirm = true else stop()
             }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xffFFCDC7),
-                contentColor = Color(0xff521C16))) { Text("Stop") }
+                contentColor = Color(0xff521C16))) { Text(stringResource(R.string.stop)) }
         }
     }
-    if (confirm) Confirm("Stop programming?", "The current page will finish first. Firmware may be incomplete.",
-        "Stop", { confirm = false }, ::stop)
+    if (confirm) Confirm(stringResource(R.string.stop_programming), stringResource(R.string.the_current_page_will_finish),
+        stringResource(R.string.stop), { confirm = false }, ::stop)
 }
 
 @Composable
 fun Confirm(title: String, detail: String, button: String, cancel: () -> Unit, accept: () -> Unit) {
     AlertDialog(onDismissRequest = cancel, title = { Text(title) },
         text = { Text(detail, Modifier.verticalScroll(rememberScrollState())) },
-        dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) } },
         confirmButton = { Button(onClick = accept) { Text(button) } })
 }
 
@@ -245,31 +267,31 @@ private fun Home(app: Workbench, go: (Page) -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         color = Color(0xff102A30), contentColor = Color.White) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("WORKSPACE   /   USB", color = Color(0xff79E7C0),
+            Text(stringResource(R.string.workspace_usb), color = Color(0xff79E7C0),
                 style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
-            Text(file?.name ?: "Select firmware", style = MaterialTheme.typography.headlineSmall,
+            Text(file?.name ?: stringResource(R.string.select_firmware), style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold)
-            Text(if (file == null) "Open a HEX file or a Workbench package."
+            Text(if (file == null) stringResource(R.string.open_a_hex_file_or)
                 else "${file.size} bytes · ${file.sha.take(12)}", style = MaterialTheme.typography.bodyMedium)
             Button({ go(Page.Firmware) }, colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xff74E4BB), contentColor = Color(0xff06382C))) {
-                Text(if (file == null) "Choose file" else "Firmware details")
+                Text(if (file == null) stringResource(R.string.choose_file) else stringResource(R.string.firmware_details))
             }
         }
     }
-    Section("Connections")
+    Section(stringResource(R.string.connections))
     Panel {
-        Field("Programmer", app.programmer?.label ?: "Select USB port") { go(Page.Programmer) }
+        Field(stringResource(R.string.programmer), app.programmer?.display() ?: stringResource(R.string.select_usb_port)) { go(Page.Programmer) }
         HorizontalDivider()
-        Field("Target", "${app.mcu.ifBlank { "Select MCU" }} · ${app.protocol}") { go(Page.Programmer) }
+        Field(stringResource(R.string.target), "${app.mcu.ifBlank { stringResource(R.string.select_mcu) }} · ${app.protocol}") { go(Page.Programmer) }
         HorizontalDivider()
-        Field("Serial monitor", app.uart?.label ?: "${app.baud} baud · 8N1") { go(Page.Serial) }
+        Field(stringResource(R.string.serial_monitor), app.uart?.display() ?: "${app.baud} baud · 8N1") { go(Page.Serial) }
     }
-    Primary("Review upload", file != null && app.compatible && app.programmer != null && !app.busy) {
+    Primary(stringResource(R.string.review_upload), file != null && app.compatible && app.programmer != null && !app.busy) {
         go(Page.Upload)
     }
     Note(when {
-        app.ports.isEmpty() -> "No supported USB port detected. Connect an adapter using USB OTG."
-        else -> "${app.ports.size} USB ports available"
+        app.ports.isEmpty() -> stringResource(R.string.no_supported_usb_port_detected)
+        else -> stringResource(R.string.usb_ports_available, app.ports.size)
     })
 }
