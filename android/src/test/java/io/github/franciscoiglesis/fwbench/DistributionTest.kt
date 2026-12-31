@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DistributionTest {
+    @Test fun applicationIdMatchesEditionAndBuildType() {
+        val edition = when (BuildConfig.FLAVOR) {
+            "github" -> "io.github.franciscoiglesis.fwbench.community"
+            "play" -> "io.github.franciscoiglesis.fwbench"
+            else -> error("Unknown distribution")
+        }
+        val expected = if (BuildConfig.DEBUG) "$edition.debug" else edition
+        assertEquals(expected, BuildConfig.APPLICATION_ID)
+    }
+
     @Test fun spanishDiagnosticsPreserveTechnicalValues() {
         val error = "Signature mismatch. Expected attiny3217 (1E9522)."
         assertEquals(error, translateMessage(error, "en"))

@@ -42,7 +42,7 @@ android {
     }
     buildFeatures { compose true; buildConfig true }
     buildTypes {
-        debug { applicationIdSuffix ".dev.debug" }
+        debug { applicationIdSuffix ".debug" }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

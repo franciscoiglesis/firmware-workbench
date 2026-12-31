@@ -4,7 +4,7 @@ Build firmware, review the active board, work with device memory and exchange se
 
 ![Firmware Workbench showing an ATmega328P project with Build + upload selected in Dry run mode](docs/workspace.png)
 
-For **1.8.0**, [start from source](#start-from-source). Use **F9 → Export for mobile** to transfer a HEX image and its recorded build settings. The [Android app](docs/android.md) includes offline USB programming, readback verification and serial monitoring. [Earlier 1.7.1 tests on Android 15](docs/android.md#phone-validation) covered programming and verifying an ATtiny3217 and an ATtiny1616 through jtag2updi, plus two-way UART communication on a separate connection.
+For **1.8.1**, [start from source](#start-from-source). Use **F9 → Export for mobile** to transfer a HEX image and its recorded build settings. The [Android app](docs/android.md) includes offline USB programming, readback verification and serial monitoring. [Earlier 1.7.1 tests on Android 15](docs/android.md#phone-validation) covered programming and verifying an ATtiny3217 and an ATtiny1616 through jtag2updi, plus two-way UART communication on a separate connection.
 The [Android editions](docs/android.md#development) share all firmware features. Community has no Internet permission. The [Play launch](distribution/google-play/README.md) and [website](website/deployment/README.md) are in preparation.
 
 ## Install Firmware Workbench 1.3.0
@@ -117,9 +117,9 @@ In **Upload only**, the middle pane shows the image name, byte size, short SHA-2
 
 The workbench keeps [private build records](docs/parameters.md#private-build-records) outside the project. The [build parameters guide](docs/parameters.md) covers discovery, scope, reset controls and optional `fwbench.toml` definitions.
 
-## Profiles and migration
+## Profiles
 
-Profiles are saved under `$XDG_CONFIG_HOME/firmware-workbench/profiles.json`, defaulting to `~/.config/firmware-workbench/profiles.json`. A new installation reads the former `firmware-build-flash-monitor` profile store if the new store does not exist. The first save or explicit load writes to the new location. Malformed profile stores are preserved and block saving until repaired. Use `--config PATH` to isolate preferences. Profiles are plain text.
+The workbench reads and saves profiles in `$XDG_CONFIG_HOME/firmware-workbench/profiles.json`, defaulting to `~/.config/firmware-workbench/profiles.json`. Use `--config PATH` to choose a different file. If the selected file is absent, the workbench starts with fresh settings. Profiles use the `pio` or `script` driver and are stored in plain text. Invalid stores are preserved and block saving until repaired.
 
 A matching active profile restores preferences. A different target starts a clean session. Explicit environment selection and changes in F3 can restore a unique profile for that exact project and environment. Choose among ambiguous profiles with **Load**. Switching environments keeps edits in memory. An asterisk marks unsaved changes. Save each environment with unsaved build changes before quitting. F4 in a new session asks for a name and confirms before replacing an existing profile. Relative target paths become absolute when saved.
 

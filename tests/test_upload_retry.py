@@ -929,7 +929,8 @@ def test_bulk_waits_after_failure_and_success_until_f6(upload):
                         await asyncio.sleep(0.01)
                 assert upload.job and field.disabled and upload.query_one("#bulk").disabled
                 assert "Attempt 3" in "\n".join(upload.console_log.lines)
-                await pilot.pause()
+                # Flush the screen before the first 100 ms tick, without waiting for CPU idle.
+                await pilot.pause(0)
                 assert any(
                     "Next" in line.text and "0.6 s" in line.text and "F6 to stop" in line.text
                     for line in upload.screen._compositor.render_strips()

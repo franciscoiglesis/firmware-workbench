@@ -73,7 +73,7 @@ class Settings:
             if isinstance(value, str) and not value.isprintable() and value:
                 raise ValueError(f"Invalid control character in {entry.name}.")
         if self.driver not in ("pio", "script"):
-            raise ValueError("Choose a supported project type.")
+            raise ValueError("Unsupported project type. Choose 'pio' or 'script'.")
         if command and command not in self.catalog:
             raise ValueError("Command unavailable for this project type.")
         if self.driver == "script" and not self.script.strip():

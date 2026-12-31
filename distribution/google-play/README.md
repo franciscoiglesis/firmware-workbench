@@ -13,10 +13,22 @@ No login or payment is required. Download [review.fwpack](../../website/public/d
 - Confirm personal identity, address disclosure, production access, merchant, banking and tax information. Reserve both IDs and verify key ownership. Register the Community package for independent installation. Save encrypted backups of the Community key and Play upload key separately. Enable Play App Signing.
 - Configure one non-consumable remove_ads purchase with one buy option. Use USD 3.00 and CLP 3,000 and review other localized prices. Configure AdMob, UMP messages and publisher verification on the existing domain. Confirm the developer support email appears on the site and listing.
 - Review Ads, advertising ID and Data safety using the merged manifest and [SDK disclosure](https://developers.google.com/admob/android/next-gen/privacy/play-data-disclosure). Check approximate location, interactions, diagnostics, identifiers, purchase handling and current retention/sharing terms. No app login, analytics integration or proprietary server. Review the [policy](../../website/public/privacy/index.html), audience, rating, regional eligibility and in-app purchase declarations. Do not infer an audience rating from the Tools category.
-- Record a short demonstration on spare hardware. Show USB attachment and permission, identification, reviewed confirmation, programming, separate verification, then UART traffic. Move to the launcher while monitoring, show the connected-device notification, return and stop. Explain that user-started USB transfers and captures must continue while backgrounded to avoid incomplete writes and missing bytes. Submit the recording for the connectedDevice foreground service declaration. Exclude private captures and notifications.
+- Link the [USB demonstration](#usb-demonstration) in the foreground service declaration. Explain how interrupting an active transfer can leave incomplete firmware or lose incoming serial bytes.
 - On a clean review device run StoreScreens with the storeScreens instrumentation argument set to true. Retrieve home, firmware, programmer, serial, history and settings PNGs from the test app cache. Review every image before upload.
 - Begin with internal testing. Exercise UMP accept, reject, offline and privacy changes, small screens, keyboard, network loss, activity recreation, test payments, pending completion, cancellation, refund, restore after reinstall and offline Premium restart. Test both installed editions and separate updates. Repeat hardware tests on the signed APK and a Play-generated installation on 16 KiB devices. Confirm no ads before ownership resolution or during work. Complete closed testing including 12 continuously enrolled testers for 14 days if required. Request production access and wait for approval before launch.
 - Verify target API and native compliance at submission, then release globally in supported markets. Monitor Android vitals, purchases, reviews, ad impressions and support for a month. Stage subsequent updates.
+
+## USB demonstration
+
+Google Play [requires video evidence](https://support.google.com/googleplay/android-developer/answer/13392821) for the `connectedDevice` foreground service. The public [store preview video](https://support.google.com/googleplay/android-developer/answer/9866151) is optional.
+
+Use [wireless ADB and screenrecord](https://developer.android.com/tools/adb) to leave the phone's USB port available for the adapter. Use a dedicated test device, a spare board and public test data. Screen recording can include other apps and notifications. Review the recording before sharing it.
+
+Show the steps in Workbench that start each USB operation and the resulting interaction with the device. Android system settings alone do not demonstrate the connection.
+
+1. Select the programmer port, grant USB access and identify the target.
+2. On a board approved for writing, show the image review, confirmation, programming and independent verification.
+3. On a separate UART connection, start the monitor and show incoming test data. On a clean phone with notifications enabled, briefly leave the app, return through the Workbench notification and stop the monitor.
 
 ## Capture on an unlocked test phone
 
@@ -26,7 +38,7 @@ Use a clean English-language test device without USB peripherals. Keep the displ
 (cd android && ./gradlew assemblePlayDebug assemblePlayDebugAndroidTest)
 adb install -r android/build/outputs/apk/play/debug/*.apk
 adb install -r android/build/outputs/apk/androidTest/play/debug/*.apk
-pkg=io.github.franciscoiglesis.fwbench.dev.debug
+pkg=io.github.franciscoiglesis.fwbench.debug
 adb shell am instrument -w -e storeScreens true -e class io.github.franciscoiglesis.fwbench.StoreScreens "$pkg.test/androidx.test.runner.AndroidJUnitRunner"
 mkdir -p build/screens
 for screen in home firmware programmer serial history settings; do

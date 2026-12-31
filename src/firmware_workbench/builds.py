@@ -38,7 +38,7 @@ def describe_build(hashes, build, current):
         name = "".join(c if c.isprintable() else "�" for c in image.name)
         summary.append(name, style="bold")
         summary.append(f"\n{info.st_size:,} B · SHA-256 {hashes[image][:10]}\n")
-    if build and build.time:
+    if build:
         date = datetime.fromisoformat(build.time).astimezone().strftime("Built %Y-%m-%d %H:%M")
     else:
         date = datetime.fromtimestamp(info.st_mtime).strftime("Modified %Y-%m-%d %H:%M")

@@ -59,7 +59,12 @@ adb install -r build/outputs/apk/github/debug/FirmwareWorkbench-github-debug.apk
 ./gradlew connectedGithubDebugAndroidTest connectedPlayDebugAndroidTest
 ```
 
-Community uses io.github.franciscoiglesis.fwbench.community and excludes Google monetization SDKs and Internet permission. Play uses io.github.franciscoiglesis.fwbench. Debug builds append .dev.debug. Storage is private to each ID. Export captures before removing an older build and reselect firmware and settings in the new edition. An older independently signed build using the Play ID cannot be updated by a different signing key.
+| Edition | Release application ID | Debug application ID |
+| --- | --- | --- |
+| Community | `io.github.franciscoiglesis.fwbench.community` | `io.github.franciscoiglesis.fwbench.community.debug` |
+| Play | `io.github.franciscoiglesis.fwbench` | `io.github.franciscoiglesis.fwbench.debug` |
+
+Each application ID has separate private storage. Community excludes Google monetization SDKs and Internet permission. Use a clean test device for pre-release builds.
 
 ### Play configuration
 
@@ -85,7 +90,7 @@ See [release preparation](releasing.md#android-release) for signing and hardware
 
 ## Phone validation
 
-The 1.8.0 development builds installed and updated independently on one Android 15 ARM64 phone. The previous debug package remained installed. Both passed the offline parser, serial encoding, navigation and scroll restoration instrumentation tests. Six [Play screenshots](../website/public/screens/) were captured from the Compose root with no USB device attached. Billing was unconfigured. The following physical results belong to 1.7.1 and must be repeated for the new signed builds.
+The 1.8.0 development builds installed and updated independently on one Android 15 ARM64 phone. Both passed the offline parser, serial encoding, navigation and scroll restoration instrumentation tests. Six [Play screenshots](../website/public/screens/) were captured from the Compose root with no USB device attached. Billing was unconfigured. The following physical results belong to 1.7.1 and must be repeated for the new signed builds.
 
 The 1.7.1 debug build was tested on an ARM64 Xiaomi running Android 15. The following checks passed with the phone connected to the PC for debugging.
 

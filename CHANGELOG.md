@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.1 — Unreleased
+
+- Use the `.debug` suffix for both Android editions. Release IDs are unchanged.
+- Read only the selected profile file. Use `--script` and the `script` driver for external tools. The former `--utool` option and `utool` driver are no longer accepted.
+- Show firmware build parameters only from a matching private build record, even when current settings match a history fingerprint.
+
 ## 1.8.0 — Unreleased
 
 - Split Android into offline Community and Google Play builds targeting API 36. Add English and Spanish controls, optional Play ad removal, consent controls and an idle Home banner.

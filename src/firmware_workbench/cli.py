@@ -27,7 +27,6 @@ def main() -> int:
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--project", type=argument_path, help="PlatformIO folder or platformio.ini")
     source.add_argument("--script", type=argument_path, help="Compatible external Python script")
-    source.add_argument("--utool", dest="script", type=argument_path, help=argparse.SUPPRESS)
     parser.add_argument("--config", type=argument_path, help="Profiles JSON file")
     parser.add_argument("-e", "--environment", default="", help="Environment for --project")
     args = parser.parse_args()

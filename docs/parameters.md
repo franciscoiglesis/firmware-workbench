@@ -80,7 +80,7 @@ In **Upload only**, the middle pane shows the image name, size, short SHA-256 an
 
 When you run **Upload only**, the first lines of the log show the reviewed image and all recorded build parameters. The summary scrolls with the output and appears once per run, even in bulk mode. Press **F7**, then **Home** to read it again. **End** returns to the latest output. The log holds up to 5,000 lines.
 
-**Built** gives the time of a recorded successful build. **Modified** gives the file timestamp when no build time is available. Older versions recorded only a fingerprint. For those builds, the workbench can show the values if the current effective parameters match that fingerprint. **Build parameters unavailable** means there is no confirmed list. **No build parameters** means the workbench recorded an empty list.
+**Built** gives the time of a recorded successful build. Without a matching private record, the workbench shows the file timestamp under **Modified** and reports **Build parameters unavailable**. A history fingerprint can warn about changes, but only the private record supplies the values. **No build parameters** means the workbench recorded an empty list.
 
 ## Private build records
 

@@ -26,7 +26,7 @@ from .artifacts import (
     parameter_stamp,
     usage,
 )
-from .builds import Build, BuildStore, describe_build
+from .builds import BuildStore, describe_build
 from .commands import Settings
 from .confirmations import ROUTINE, Confirmations
 from .console import Prompt, UploadProgress, command, display
@@ -147,12 +147,9 @@ class Workbench(App):
         self.load_error = ""
         detect_project = script is None and project is None
         try:
-            source = self.path
-            if config is None and not source.exists():
-                source = source.parents[1] / "firmware-build-flash-monitor" / "profiles.json"
-            self.profiles = Profiles.read(source, detect_project=detect_project)
+            self.profiles = Profiles.read(self.path, detect_project=detect_project)
         except (OSError, ValueError) as error:
-            self.load_error = f"Cannot read {source} · {error}"
+            self.load_error = f"Cannot read {self.path} · {error}"
             self.profiles = Profiles.initial(detect_project=detect_project)
         if script is not None:
             target = Settings(script=str(script.expanduser().absolute()))
@@ -590,8 +587,8 @@ class Workbench(App):
         params = settings.plan("build").parameters if uploading and hashes else plan.parameters
         identity = fingerprint(hashes, params)
         previous = self.reports.get(identity[0]) if identity else None
+        build = None
         if uploading:
-            build = None
             if identity:
                 try:
                     build = self.builds.find(settings, identity[0])
@@ -599,9 +596,6 @@ class Workbench(App):
                     pass  # An unavailable private record must not block a reviewed upload.
                 if build:
                     previous = parameter_stamp(build.parameters)
-                elif previous == identity[1]:
-                    # Older versions stored only a fingerprint of the effective parameters.
-                    build = Build("", params)
             summary, self.upload_output = describe_build(hashes, build, params)
             panel = self.query_one("#upload-build", Static)
             panel.update(summary)
@@ -616,7 +610,7 @@ class Workbench(App):
         if identity:
             if previous is not None and previous != identity[1]:
                 return "Build parameters changed. Rebuild before uploading the existing image."
-            if previous is None and params and plan.command == "upload":
+            if uploading and build is None and params:
                 return "Existing image parameters unknown. Rebuild to apply the current settings."
         return ""
 

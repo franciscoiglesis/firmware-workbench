@@ -311,11 +311,12 @@ def test_elf_build_with_a_bootloader_tracks_the_application(project):
     asyncio.run(scenario())
 
 
-def test_old_fingerprint_confirms_only_matching_settings(project):
+def test_history_fingerprint_cannot_supply_missing_build_parameters(project):
     project.parent.mkdir(parents=True)
     project.write_bytes(b"legacy")
     app = open_app(project)
     params = (("LEVEL", "1"), ("POWER", "4"))
+    identity = build_identity([project], params)
     record(
         app.history_path,
         str(project.parents[3]),
@@ -324,18 +325,35 @@ def test_old_fingerprint_confirms_only_matching_settings(project):
         "Exit 0",
         1,
         False,
-        build=build_identity([project], params),
+        build=identity,
     )
 
     async def scenario():
         reopened = open_app(project)
         async with reopened.run_test() as pilot:
             await select(reopened, pilot, "upload")
-            assert "LEVEL=1" in screen(reopened)
+            assert "parameters unavailable" in screen(reopened)
+            assert "LEVEL=1" not in screen(reopened)
+            assert "parameters unknown" in reopened.build_alert
+            await pilot.press("ctrl+p")
+            assert "parameters unavailable" in reopened.screen.text
+            assert "POWER=4" not in reopened.screen.text
+            await pilot.press("escape", "f5")
+            await pilot.click("#confirm")
+            await reopened.workers.wait_for_complete()
+            log = "\n".join(reopened.console_log.lines)
+            assert "parameters unavailable" in log and "LEVEL=1" not in log
             reopened.form.parameters = {"LEVEL": "6"}
             reopened.refresh_inputs()
             await pilot.pause()
             assert "parameters unavailable" in screen(reopened)
+            assert "LEVEL=6" not in screen(reopened)
+            assert "Rebuild" in reopened.build_alert
+
+            reopened.builds.save(reopened.form.read(), identity, params)
+            reopened.refresh_inputs()
+            await pilot.pause()
+            assert "LEVEL=1" in screen(reopened)
             assert "LEVEL=6" not in screen(reopened)
 
     asyncio.run(scenario())

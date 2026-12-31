@@ -35,7 +35,7 @@ def same_target(saved: Settings, target: Settings) -> bool:
     if saved.driver != target.driver or not saved.target:
         return False
     try:
-        # Legacy relative paths cannot identify the original launch directory.
+        # A relative path cannot identify the original launch directory.
         if not Path(saved.target).expanduser().is_absolute():
             return False
         return saved.target_path() == target.target_path()
@@ -146,8 +146,6 @@ class Profiles:
             items = {}
             for name, values in raw["profiles"].items():
                 check_name(name)
-                if values.get("driver") == "utool":
-                    values["driver"] = "script"
                 profile = Settings(**values)
                 profile.validate()
                 items[name] = profile

@@ -89,6 +89,45 @@ def test_local_script_does_not_select_itself(workspace):
     assert not workspace.exists()
 
 
+def test_default_start_uses_only_the_workbench_store(workspace, monkeypatch):
+    config = workspace.parent / "config"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config))
+    former = config / "firmware-build-flash-monitor" / "profiles.json"
+    current = config / "firmware-workbench" / "profiles.json"
+    script = Settings(script=str(workspace.parent / "tool.py"), port="COM7")
+    Profiles.initial().save(former, "Old", script)
+    original = former.read_bytes()
+
+    app = Workbench()
+    assert app.initial == Settings(driver="pio")
+    assert not app.load_error and not current.exists()
+    app.profiles.save(app.path, "Desk", replace(script, port="COM8"))
+    assert Workbench().initial == replace(script, port="COM8")
+    assert former.read_bytes() == original
+
+
+def test_unsupported_profile_driver_is_rejected_without_rewriting(workspace):
+    data = {"driver": "utool", "script": str(workspace.parent / "tool.py")}
+    original = json.dumps({"version": 1, "active": "Desk", "profiles": {"Desk": data}})
+    workspace.write_text(original)
+    with pytest.raises(ValueError, match="project type"):
+        Profiles.read(workspace)
+    app = Workbench(workspace)
+    assert app.load_error and not app.initial.script
+    assert workspace.read_text() == original
+
+
+def test_script_option_has_no_utool_alias(workspace, monkeypatch, capsys):
+    from firmware_workbench.cli import main
+
+    script = workspace.parent / "build.py"
+    monkeypatch.setattr(sys, "argv", ["fwbench", "--utool", str(script)])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+    assert "unrecognized arguments: --utool" in capsys.readouterr().err
+
+
 def test_profile_has_no_implicit_script(workspace):
     path = workspace.parent / "firmware"
     path.mkdir()
