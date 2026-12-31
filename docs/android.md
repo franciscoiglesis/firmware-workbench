@@ -2,7 +2,7 @@
 
 The Android app works offline with a USB host connection. Build the firmware on the desktop. Transfer a trusted Intel HEX file or a Workbench package to the phone. The app does not require a server, a system Python installation or a desktop process.
 
-**Physical programming and UART validation are pending.** Use a test bench and a spare board. Opening a port and identifying an MCU can reset it and start its outputs. Keep a known recovery programmer and a verified backup available.
+Use a test bench and a spare board. Opening a port and identifying an MCU can reset it and start its outputs. Keep a known recovery programmer and a verified backup available. See [phone validation](#phone-validation) for tested configurations.
 
 ## Prepare firmware on the desktop
 
@@ -65,4 +65,23 @@ The 1.7.1 debug build was tested on an ARM64 Xiaomi running Android 15. The foll
 - Scroll to the last build parameter, visit Settings, return, recreate the activity and send it to the background. The same parameter and scroll position remained visible. Rotate the activity and check that the file and target are preserved.
 - Check the dark theme, a 320 dp wide layout, Back and the navigation links. With a simulated serial session, open the phone keyboard, send a line to the test queue and check that navigating away and back preserves an unsent message.
 
-The serial test used an in-memory queue. The [USB bench checks](releasing.md#android-release) still require a programmer, a separate UART connection and test boards.
+### Physical USB checks
+
+The same debug build ran with the phone acting as USB host. The programmer was an ATmega328 running jtag2updi behind a CH340. Each target had its own Workbench package containing a 154-byte test program at addresses `0x0000` through `0x0099`.
+
+| Target | Signature | Pages verified | Flash compared | Last page tail preserved |
+| --- | --- | --- | --- | --- |
+| ATtiny3217 | `1E 95 22` | 2 × 128 bytes | 32 KiB | 102 bytes |
+| ATtiny1616 | `1E 94 21` | 3 × 64 bytes | 16 KiB | 38 bytes |
+
+On both boards, **Verify only** detected the different starting image. Each then passed a single confirmed upload and a separate verification. Full reads on Android and with AVRDUDE 8.3 on the PC matched the expected contents, including all bytes outside the image. Some read attempts required retries. Both uploads succeeded on the first attempt.
+
+Selecting ATtiny1616 with an ATtiny3217 attached produced a signature mismatch. After the test, the two affected ATtiny3217 pages were restored from a verified backup. An independent AVRDUDE comparison matched all 32,768 original bytes.
+
+### Physical serial checks
+
+The phone used a separate CH340 UART connection at 115200 baud, 8N1. After USB access was denied, the app stayed idle and allowed a retry. The monitor received live data from the restored ATtiny3217 firmware. Both text and hexadecimal views matched the private capture. Reception continued in the background and resuming the app kept one session.
+
+For the two-way test, the PC programmed an ATtiny1616 with echo firmware and verified its full flash. The phone sent a line with LF, text without a terminator and five binary bytes, including `00` and `FF`. The board echoed all 15 bytes and added an eight-byte acknowledgement. The private capture and a test export matched all 23 bytes. History recorded the byte count without the payload.
+
+The export test used a private file on the phone. The Android file picker for saving a capture, independent channels on a multichannel adapter and the signed build still need [release checks](releasing.md#android-release).
